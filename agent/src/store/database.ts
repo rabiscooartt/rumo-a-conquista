@@ -205,6 +205,22 @@ const MIGRATIONS: string[] = [
   ALTER TABLE moments ADD COLUMN event_id TEXT;
   ALTER TABLE moments ADD COLUMN resolved_at INTEGER;
   `,
+  // v9 — Parte C: jogos cadastrados pelo usuário (.exe + pasta), emulador detectado e captura automática.
+  `
+  CREATE TABLE game_library (
+    id TEXT PRIMARY KEY,
+    exe_name TEXT NOT NULL UNIQUE,
+    exe_path TEXT NOT NULL,
+    install_dir TEXT NOT NULL,
+    slug TEXT NOT NULL,
+    emulator TEXT NOT NULL,
+    app_id TEXT,
+    auto_capture INTEGER NOT NULL DEFAULT 1,
+    detection TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

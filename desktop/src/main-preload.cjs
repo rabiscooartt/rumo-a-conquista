@@ -7,4 +7,6 @@ const { contextBridge, ipcRenderer } = require("electron");
 contextBridge.exposeInMainWorld("rumoApp", {
   hotkey: () => ipcRenderer.invoke("app:hotkey"),
   openSettings: () => ipcRenderer.invoke("app:open-settings"),
+  // "Meus jogos": seletor do .exe do jogo (só devolve o caminho escolhido).
+  pickExe: () => ipcRenderer.invoke("app:pick-exe"),
 });

@@ -280,6 +280,7 @@ function refreshTray() {
     Menu.buildFromTemplate([
       { label: "Abrir", click: () => showMain() },
       { label: "Revisar momentos", click: () => showMain("/modules/moments/") },
+      { label: "Meus jogos", click: () => showMain("/modules/library/") },
       { label: `Marcar momento${settings.hotkey ? `  (${settings.hotkey.replace(/\+/g, " + ")})` : ""}`, click: () => void markMoment("bandeja") },
       { label: "Trocar atalho de captura…", click: () => showSettings() },
       { type: "separator" },
@@ -371,6 +372,11 @@ function registerIpc() {
   // Janela principal: linha "Atalho de captura" com botão para trocar.
   ipcMain.handle("app:hotkey", () => ({ hotkey: readDesktopSettings().hotkey || "", error: hotkeyError }));
   ipcMain.handle("app:open-settings", () => void showSettings());
+  ipcMain.handle("app:pick-exe", async () => {
+    const { dialog } = await import("electron");
+    const result = await dialog.showOpenDialog(mainWindow, { title: "Escolha o .exe do jogo", properties: ["openFile"], filters: [{ name: "Jogos (.exe)", extensions: ["exe"] }] });
+    return result.canceled ? null : result.filePaths[0];
+  });
   ipcMain.handle("settings:get", () => ({
     agent: readAgentConfig(dataDir()),
     desktop: { ...readDesktopSettings(), startWithWindows: loginItemEnabled() },

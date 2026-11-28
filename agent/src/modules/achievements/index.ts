@@ -6,6 +6,8 @@ import type { GamesService } from "../games/index.ts";
 import { windowsSignals } from "../games/signals.ts";
 import type { AchievementProvider } from "./providers/types.ts";
 import { SteamLocalProvider } from "./providers/steamLocal.ts";
+import { EmulatorFilesProvider } from "./providers/emulatorFiles.ts";
+import type { LibraryService } from "../library/index.ts";
 import { SiteAchievementsCache } from "./siteAchievements.ts";
 import { masteryCheckEvent } from "../mastery/index.ts";
 import { createSiteSyncHandler } from "./siteSync.ts";
@@ -106,6 +108,8 @@ export function achievementsModule(options: AchievementsModuleOptions = {}): Age
   let running: Promise<unknown> | null = null;
   let stopped = false;
   let lastSessionKey: string | null = null;
+  /** Jogo do catálogo de uma fonte: mapeamento do agente, ou o jogo cadastrado embutido na fonte do emulador. */
+  const slugOf = (sourceKey: string) => games?.slugForKey(sourceKey) ?? (/^emu:[^|]+\|(.+)$/.exec(sourceKey)?.[1] ?? null);
   const recent: ReadOutcome[] = [];
   let lastError: string | null = null;
 
@@ -127,7 +131,7 @@ export function achievementsModule(options: AchievementsModuleOptions = {}): Age
         force,
         sessionId: live ? (session?.id ?? null) : null,
         sessionStartedAt: live ? (session?.startedAt ?? null) : null,
-        gameSlug: games?.slugForKey(sourceKey) ?? null,
+        gameSlug: slugOf(sourceKey),
       });
       remember(outcome);
       outcomes.push(outcome);
@@ -158,7 +162,7 @@ export function achievementsModule(options: AchievementsModuleOptions = {}): Age
           force,
           sessionId: live ? active!.id : null,
           sessionStartedAt: live ? active!.startedAt : null,
-          gameSlug: games?.slugForKey(source.sourceKey) ?? null,
+          gameSlug: slugOf(source.sourceKey),
         }),
       );
     }
@@ -209,7 +213,7 @@ export function achievementsModule(options: AchievementsModuleOptions = {}): Age
         siteUrl: config.site.url,
         token: () => config.site.agentToken,
         site: context.connections.site,
-        slugForKey: (key) => games?.slugForKey(key) ?? null,
+        slugForKey: (key) => slugOf(key),
         fetchImpl: options.fetchImpl,
       });
       context.events.handle(ACHIEVEMENT_UNLOCKED, async (event, hctx) => {
@@ -231,7 +235,17 @@ export function achievementsModule(options: AchievementsModuleOptions = {}): Age
       if (options.providers) providers = options.providers;
       else {
         const steamPath = config.games.steamPath ?? (await windowsSignals().steamPath());
-        providers = [new SteamLocalProvider(() => steamPath)];
+        providers = [
+          new SteamLocalProvider(() => steamPath),
+          // Parte C: jogos cadastrados em "Meus jogos" com emulador e captura automática ligada.
+          new EmulatorFilesProvider({
+            lookup: (key) => context.services.get<LibraryService>("library")?.forDetectionKey(key) ?? null,
+            names: (slug, externalId) => {
+              const a = siteAchievements.byExternal(slug, externalId);
+              return a ? { name: a.title, description: a.description } : null;
+            },
+          }),
+        ];
       }
       watcher = new AchievementWatcher({ db: context.db, record: (event) => context.events.record(event), log: context.log, now });
 

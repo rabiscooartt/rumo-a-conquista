@@ -12,6 +12,9 @@ export type SiteAchievement = {
   rank: string | null;
   isCustom: boolean;
   completed: boolean;
+  /** Vínculo com a fonte oficial (ex.: source "steam" + external_id = nome da API da Steam). */
+  source?: string | null;
+  externalId?: string | null;
 };
 
 /** Dados do jogo publicados pelo site que entram no critério de progresso (Maestria). */
@@ -83,6 +86,8 @@ export class SiteAchievementsCache {
               rank: text(progress?.rank_override) ?? text(row.rank),
               isCustom: row.is_custom === true,
               completed: progress?.status === "completed",
+              source: text(row.source),
+              externalId: text(row.external_id),
             };
           })
           .filter((a) => a.title);
@@ -120,6 +125,11 @@ export class SiteAchievementsCache {
 
   forGame(slug: string): SiteAchievement[] {
     return this.snapshot.bySlug[slug] ?? [];
+  }
+
+  /** Conquista do jogo vinculada a um identificador oficial (ex.: nome da API da Steam). */
+  byExternal(slug: string, externalId: string, source = "steam") {
+    return this.forGame(slug).find((a) => a.externalId === externalId && (a.source ?? "steam") === source) ?? null;
   }
 
   byId(slug: string, id: string) {

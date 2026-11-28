@@ -600,6 +600,46 @@ momentos**, pelo link "Revisar momentos (N)" no dock, ou direto no navegador.
     os controles do dock;
   - migração v8 com os resultados da revisão.
 
+## Meus jogos e captura pelos emuladores (Parte C)
+
+**Onde abrir:** **Bandeja > Meus jogos**, o link "Meus jogos" no dock, ou `/modules/library/`.
+
+**Cadastro:** você informa o `.exe` do jogo. No aplicativo, o botão "Procurar…" abre o seletor de
+arquivos. O agente então, **só lendo** (nunca altera jogo, emulador ou saves):
+
+1. detecta como o jogo registra conquistas (`library/detect.ts`):
+
+   | Emulador | Como reconhece | Onde ficam as conquistas |
+   | --- | --- | --- |
+   | **CODEX / RUNE** | `steam_emu.ini` com `AppId`, procurado até 8 pastas abaixo | `%PUBLIC%\Documents\Steam\{CODEX,RUNE}\<appid>\achievements.ini`; vale o mais recente |
+   | **Goldberg** | pasta `steam_settings` com `steam_appid.txt` | `%APPDATA%\{Goldberg SteamEmu Saves,GSE Saves}\<appid>\achievements.json` |
+   | **Steam oficial** | jogo em `steamapps\common` | Já captado pelo cache da Steam |
+   | **Nenhum** | nenhum dos sinais acima, como nos jogos da Epic e da Ubisoft | Fica no atalho Pause e na revisão |
+
+2. sugere o jogo do site pelo nome do `.exe` e, ao salvar, associa o `.exe` a esse jogo (o mesmo
+   mapeamento manual do `games map`). Daí em diante, as sessões do jogo já saem identificadas;
+3. guarda o cadastro (`game_library`, migração v9) com a **captura automática** ligada, quando
+   possível. Ela pode ser ligada ou desligada a qualquer momento, por jogo.
+
+**Provedor `emulator-files`:** lê o `achievements.ini` (CODEX/RUNE: `Achieved`, `UnlockTime`) ou o
+`achievements.json` (Goldberg: `earned`, `earned_time`) dos jogos cadastrados com captura ligada.
+
+- **Linha de base:** a primeira leitura guarda o histórico, que não vira alerta.
+- **Fluxo:** cada desbloqueio novo segue o caminho de sempre: evento, envio ao site como conquista
+  Steam (pelo código interno da API, o `external_id`), alerta, clip e Maestria.
+- **Nome da conquista:** vem do catálogo do site, pelo `external_id`.
+
+**Limitações:**
+
+- **Jogos que não registram:** alguns jogos não registram conquistas no emulador. É o caso do
+  Monster Hunter World, cujo arquivo existe mas fica com 0 desbloqueios. A tela avisa quando o arquivo
+  está vazio. Nesses jogos, desligue a captura e use o atalho.
+- **Momento da gravação:** depende do jogo e do emulador. No NieR:Automata (CODEX), o arquivo foi
+  gravado no mesmo segundo do desbloqueio.
+- **Vínculo com o site:** as conquistas do jogo no site precisam ter o vínculo Steam
+  (`source = steam` e `external_id` com o código da API). Sem ele, o desbloqueio fica pendente de
+  associação no site, como já acontece com a Steam oficial.
+
 ## Como as próximas fases se encaixam
 
 Cada novo módulo implementa `AgentModule` e entra na lista em `modules/index.ts`. Um módulo
