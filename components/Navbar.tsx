@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import AdminAvatarLogin, { logoutAdmin } from "@/components/AdminAvatarLogin";
+import { setAdminAuthenticated, useAdminStatus } from "@/lib/adminStatus";
 
 type IconProps = {
   className?: string;
@@ -109,33 +110,13 @@ export default function Navbar({ idSuffix = "" }: { idSuffix?: string } = {}) {
   const mobileNavId = "rac-mobile-navigation" + idSuffix;
   const pathname = usePathname();
   const router = useRouter();
-  const [isAdminMode, setIsAdminMode] = useState(false);
+  // Estado compartilhado com o avatar e a Atividade: uma consulta ao servidor por aba.
+  const { authenticated: isAdminMode } = useAdminStatus();
   const [isLoggingOut, setIsLoggingOut] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isAccountOpen, setIsAccountOpen] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
-
-  useEffect(() => {
-    async function loadAdminStatus() {
-      try {
-        const response = await fetch("/api/admin/auth/status", {
-          cache: "no-store",
-        });
-        const data = (await response.json()) as { authenticated?: boolean };
-        setIsAdminMode(data.authenticated === true);
-      } catch {
-        setIsAdminMode(false);
-      }
-    }
-
-    void loadAdminStatus();
-    window.addEventListener("rumo-admin-auth-changed", loadAdminStatus);
-
-    return () => {
-      window.removeEventListener("rumo-admin-auth-changed", loadAdminStatus);
-    };
-  }, []);
 
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
@@ -155,7 +136,7 @@ export default function Navbar({ idSuffix = "" }: { idSuffix?: string } = {}) {
     try {
       await logoutAdmin();
     } finally {
-      setIsAdminMode(false);
+      setAdminAuthenticated(false);
       setIsAccountOpen(false);
       setIsLoggingOut(false);
       // Fora das áreas do Admin a página só se atualiza; dentro delas, volta para o site público.
