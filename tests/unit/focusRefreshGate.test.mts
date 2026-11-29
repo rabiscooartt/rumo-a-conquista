@@ -144,3 +144,54 @@ test("markSuccess ignora valores inválidos ou mais antigos", () => {
   h.focus();
   assert.equal(h.reads, 1);
 });
+
+// Catálogo vindo do servidor: useSiteGames registra markSuccess(Math.min(generatedAt, Date.now())).
+// generatedAt usa o relógio do servidor; Date.now(), o do aparelho do visitante.
+function seededWithServerCatalog(localNow: number, serverGeneratedAt: number) {
+  let clock = localNow;
+  const gate = createFocusRefreshGate(() => clock);
+  gate.markSuccess(Math.min(serverGeneratedAt, clock));
+  return {
+    gate,
+    advance: (ms: number) => {
+      clock += ms;
+    },
+  };
+}
+
+test("relógio local 130 s atrasado: o foco volta a reler 60 s depois da carga, não 190 s", () => {
+  const localNow = 1_000_000;
+  const serverGeneratedAt = localNow + 130_000; // servidor 130 s à frente (caso medido em Production)
+  const h = seededWithServerCatalog(localNow, serverGeneratedAt);
+  h.advance(59_999);
+  assert.equal(h.gate.shouldRefreshOnFocus(), false, "dentro dos 60 s, não relê");
+  h.advance(1);
+  assert.equal(h.gate.shouldRefreshOnFocus(), true, "aos 60 s, relê");
+
+  // Sem o limite ao horário local (comportamento anterior), o foco ficaria bloqueado até 190 s.
+  let clock = localNow;
+  const before = createFocusRefreshGate(() => clock);
+  before.markSuccess(serverGeneratedAt);
+  clock += 60_000;
+  assert.equal(before.shouldRefreshOnFocus(), false);
+  clock += 130_000;
+  assert.equal(before.shouldRefreshOnFocus(), true);
+});
+
+test("relógio local adiantado: o prazo conta a partir do horário do servidor (relê um pouco antes, lado seguro)", () => {
+  const localNow = 1_000_000;
+  const serverGeneratedAt = localNow - 40_000; // relógio local 40 s à frente do servidor
+  const h = seededWithServerCatalog(localNow, serverGeneratedAt);
+  h.advance(19_999);
+  assert.equal(h.gate.shouldRefreshOnFocus(), false);
+  h.advance(1);
+  assert.equal(h.gate.shouldRefreshOnFocus(), true, "60 s depois da geração do catálogo");
+});
+
+test("relógios sincronizados: o comportamento não muda", () => {
+  const h = seededWithServerCatalog(1_000_000, 1_000_000 - 5_000);
+  h.advance(54_999);
+  assert.equal(h.gate.shouldRefreshOnFocus(), false);
+  h.advance(1);
+  assert.equal(h.gate.shouldRefreshOnFocus(), true);
+});

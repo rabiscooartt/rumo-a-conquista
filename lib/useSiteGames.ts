@@ -1323,7 +1323,9 @@ export function useSiteGames({
   // Releituras pela volta do foco: no máximo uma a cada 60 s, contadas da última leitura boa.
   const [focusGate] = useState(() => {
     const gate = createFocusRefreshGate(() => Date.now());
-    if (hasInitialCatalog) gate.markSuccess(initialGeneratedAt);
+    // generatedAt vem do relógio do servidor: limitado ao horário local para que um relógio local
+    // atrasado não adie a primeira releitura por foco além dos 60 s.
+    if (hasInitialCatalog) gate.markSuccess(Math.min(initialGeneratedAt, Date.now()));
     return gate;
   });
 
