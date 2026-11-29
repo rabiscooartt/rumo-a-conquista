@@ -70,6 +70,8 @@ export function createJourneyStore<T>(deps: JourneyStoreDeps<T>) {
   let lastCheckAt = -Infinity;
   let inFlight: Promise<void> | null = null;
   let pendingFull = false;
+  /** Sobe a cada edição local (mutate): respostas iniciadas antes dela ficam obsoletas. */
+  let localVersion = 0;
   let realtimeReady = false;
   let running = false;
   let timer: unknown = null;
@@ -112,15 +114,22 @@ export function createJourneyStore<T>(deps: JourneyStoreDeps<T>) {
 
   async function runSync(forceFull: boolean) {
     lastCheckAt = deps.now();
+    const versionAtStart = localVersion;
+    // Uma edição local feita durante a leitura é mais nova que a resposta: descarta a resposta e
+    // relê logo em seguida (o finally de sync dispara a releitura pendente).
+    const applyIfCurrent = (rows: JourneyRow[]) => {
+      if (localVersion !== versionAtStart) pendingFull = true;
+      else applyRows(rows);
+    };
     try {
       const needFull =
         forceFull || !snapshot.isLoaded || signature === null || deps.now() - lastFullAt >= FULL_REFRESH_MS;
       if (needFull) {
-        applyRows(await deps.fetchRows());
+        applyIfCurrent(await deps.fetchRows());
         return;
       }
       const remote = await deps.fetchSignature();
-      if (remote !== signature) applyRows(await deps.fetchRows());
+      if (remote !== signature) applyIfCurrent(await deps.fetchRows());
     } catch (error) {
       deps.onError?.(error);
       // Mantém o que já está na tela; sem nada carregado, libera a interface como antes.
@@ -220,6 +229,7 @@ export function createJourneyStore<T>(deps: JourneyStoreDeps<T>) {
 
     /** Edição local feita pelo Admin; a próxima checagem confirma com o servidor. */
     mutate(update: (entries: T[]) => T[]) {
+      localVersion += 1;
       publish(update(snapshot.entries), true);
     },
 

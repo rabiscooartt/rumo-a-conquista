@@ -26,9 +26,12 @@ function setup(options: { realtime?: boolean; rows?: JourneyRow[] } = {}) {
   let pending: Array<() => void> = [];
   let holdRequests = false;
 
+  // Como um servidor real: a resposta reflete o estado no momento da consulta, mesmo que chegue depois.
   const respond = <T,>(value: () => T) =>
     new Promise<T>((resolve, reject) => {
-      const run = () => (server.fail ? reject(new Error("rede")) : resolve(value()));
+      const failed = server.fail;
+      const answer = failed ? null : value();
+      const run = () => (failed ? reject(new Error("rede")) : resolve(answer as T));
       if (holdRequests) pending.push(run);
       else queueMicrotask(run);
     });
@@ -100,8 +103,9 @@ function setup(options: { realtime?: boolean; rows?: JourneyRow[] } = {}) {
     hold() {
       holdRequests = true;
     },
-    async release() {
-      holdRequests = false;
+    /** Entrega as respostas retidas; com keepHolding, as consultas seguintes continuam retidas. */
+    async release(keepHolding = false) {
+      holdRequests = keepHolding;
       const runs = pending;
       pending = [];
       runs.forEach((run) => run());
@@ -355,4 +359,61 @@ test("edição local do Admin aparece na hora e é confirmada pelo servidor", as
   h.server.rows = [row("novo", 60), ...h.server.rows];
   await h.advance(POLL_MS);
   assert.deepEqual(h.store.getSnapshot().entries, ["novo", "a", "b"]);
+});
+
+test("corrida: releitura iniciada antes de uma edição local não a sobrescreve e converge", async () => {
+  const h = setup();
+  const seen: string[][] = [];
+  h.store.subscribe(() => seen.push([...h.store.getSnapshot().entries]));
+  await h.flush();
+  assert.deepEqual(h.store.getSnapshot().entries, ["a", "b"]);
+
+  // 1. Releitura completa em andamento: o servidor responde com o estado de agora (sem "novo").
+  h.hold();
+  const reading = h.store.sync({ full: true });
+  const fullBefore = h.calls.full;
+
+  // 2. Enquanto isso, o Admin grava "novo" (o servidor confirma) e aplica a edição na tela.
+  h.server.rows = [row("novo", 59), ...h.server.rows];
+  h.store.mutate((entries) => ["novo", ...entries]);
+  const fromMutation = seen.length;
+
+  // 3. A resposta antiga chega depois da edição.
+  await h.release();
+  await reading;
+  await h.flush();
+
+  // 4. Nenhuma publicação posterior à edição perdeu "novo".
+  assert.ok(seen.slice(fromMutation - 1).every((entries) => entries.includes("novo")), JSON.stringify(seen));
+
+  // 5. A resposta obsoleta foi descartada e exatamente uma nova releitura foi feita.
+  assert.equal(h.calls.full, fullBefore + 1, "uma releitura depois da resposta obsoleta");
+
+  // 6. Converge para o estado do servidor, sem loop, com um único temporizador e nada em andamento.
+  assert.deepEqual(h.store.getSnapshot().entries, ["novo", "a", "b"]);
+  assert.equal(h.store.debug().inFlight, false);
+  assert.equal(h.timerCount(), 1);
+  const callsAfter = h.calls.full + h.calls.signature;
+  await h.advance(POLL_MS);
+  assert.equal(h.calls.full + h.calls.signature, callsAfter + 1, "depois disso, só a checagem leve normal");
+  assert.equal(h.calls.full, fullBefore + 1, "nenhuma releitura completa extra");
+});
+
+test("corrida pela checagem leve: leitura disparada por assinatura nova também respeita a edição local", async () => {
+  const h = setup();
+  h.store.subscribe(() => {});
+  await h.flush();
+  h.server.rows = [...h.server.rows, row("c", 20)];
+  h.hold();
+  await h.advance(POLL_MS); // assinatura retida
+  const fullBefore = h.calls.full;
+  await h.release(true); // assinatura nova -> leitura completa pedida com [a, b, c] e retida
+  assert.equal(h.calls.full, fullBefore + 1);
+  // Com a leitura em andamento, o Admin grava "novo".
+  h.server.rows = [row("novo", 59), ...h.server.rows];
+  h.store.mutate((entries) => ["novo", ...entries]);
+  await h.release();
+  await h.flush();
+  assert.deepEqual(h.store.getSnapshot().entries, ["novo", "a", "b", "c"]);
+  assert.equal(h.calls.full, fullBefore + 2, "resposta obsoleta descartada e uma releitura");
 });
