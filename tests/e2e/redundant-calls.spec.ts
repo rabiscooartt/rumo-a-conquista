@@ -49,6 +49,19 @@ test.describe("chamadas redundantes", () => {
     expect(counts.catalogFull - afterLoad).toBe(0);
   });
 
+  test("catálogo do servidor com menos de 60 s não é relido na carga", async ({ page }) => {
+    await blockWrites(page);
+    const counts = countRequests(page);
+    // A primeira visita aquece o cache do servidor (60 s); 15 s depois, a página chega com um
+    // catálogo de ~15 s. Com o limite antigo (10 s), o navegador baixava tudo de novo.
+    await page.goto("/", { waitUntil: "networkidle" });
+    await page.waitForTimeout(15_000);
+    const before = counts.catalogFull;
+    await page.reload({ waitUntil: "networkidle" });
+    await page.waitForTimeout(1_000);
+    expect(counts.catalogFull - before).toBe(0);
+  });
+
   test("atualização de jogos continua relendo o catálogo na hora", async ({ page }) => {
     await blockWrites(page);
     const counts = countRequests(page);

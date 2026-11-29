@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { rejectUnlessAdmin } from "@/lib/admin-guard";
 import { NextRequest, NextResponse } from "next/server";
+import { createAttemptThrottle } from "@/lib/attemptThrottle";
 import { inferPrimaryGenre } from "@/lib/gameGenres";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 
@@ -646,6 +647,9 @@ async function detectWithWikidata(title: string, deepSearch = false): Promise<st
   return [];
 }
 
+// GET público: cada jogo sem gênero é procurado nas fontes externas no máximo a cada 30 min por instância.
+const publicEnrichmentThrottle = createAttemptThrottle(30 * 60_000);
+
 async function detectGenres(title: string, deepSearch = false): Promise<GenreResult> {
   const cacheKey = normalizeText(title);
   const cached = genreLookupCache.get(cacheKey);
@@ -716,10 +720,11 @@ export async function GET() {
     // Os gêneros já salvos são suficientes para montar o mapa imediatamente.
     // Os jogos sem gênero ficam para enriquecimento em segundo plano, sem bloquear
     // a resposta da Biblioteca.
-    if (pendingRows.length > 0) {
+    const rowsToEnrich = pendingRows.filter((game) => publicEnrichmentThrottle.tryAcquire(game.slug));
+    if (rowsToEnrich.length > 0) {
       after(async () => {
         await Promise.all(
-          pendingRows.map(async (game) => {
+          rowsToEnrich.map(async (game) => {
             try {
               const detected = await detectGenres(game.title);
 
