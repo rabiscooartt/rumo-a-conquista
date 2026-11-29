@@ -130,6 +130,7 @@ test("ponta a ponta no agente: preparar sessão grava local, envia a versão ao 
   t.after(() => setTimeout(() => { try { rmSync(dir, { recursive: true, force: true }); } catch { /* temporária */ } }, 200).unref());
 
   let siteUp = false;
+  let rejectWith = 0;
   const versionCalls: Array<{ auth: string | undefined; body: unknown }> = [];
   let siteVersion = "official";
   const site = createServer((req, res) => {
@@ -147,6 +148,7 @@ test("ponta a ponta no agente: preparar sessão grava local, envia a versão ao 
       let raw = "";
       req.on("data", (c) => (raw += c));
       req.on("end", () => {
+        if (rejectWith) { res.writeHead(rejectWith, { "content-type": "application/json" }); return res.end(JSON.stringify({ ok: false, result: "unknown_game", error: "O jogo não existe no site." })); }
         if (!siteUp) { res.writeHead(503); return res.end("{}"); }
         const body = JSON.parse(raw) as { version: string };
         versionCalls.push({ auth: req.headers.authorization, body });
@@ -206,4 +208,62 @@ test("ponta a ponta no agente: preparar sessão grava local, envia a versão ao 
   assert.equal((await prepare({ gameSlug: "hk", version: "pirata" })).status, 400);
   assert.equal((await prepare({ gameSlug: "hk", version: "official" }, { origin: "https://evil.example" })).status, 403);
   assert.match(await (await fetch(`${base}/`)).text(), /Preparar sessão/);
+
+  // Recusa definitiva do site (422): a escolha local é descartada e volta a valer a do site.
+  rejectWith = 422;
+  const rejected = (await (await prepare({ gameSlug: "hk", version: "official" })).json()) as { sync: { synced: boolean; reason: string }; game: { version: string; local: unknown } };
+  assert.deepEqual([rejected.sync.synced, rejected.game.version, rejected.game.local], [false, "unofficial", null]);
+  assert.match(rejected.sync.reason, /não existe/);
+});
+
+test("versão local: resposta atrasada não sobrescreve escolha mais nova; recusa definitiva volta à versão do site", async () => {
+  const state = new Map<string, unknown>();
+  const cache = new SiteAchievementsCache({
+    siteUrl: "http://site",
+    state: { get: (k) => state.get(k) as never, set: (k, v) => void state.set(k, v) },
+    log: silentLogger,
+    fetchImpl: (async () => new Response(JSON.stringify({ games: [{ slug: "hk", title: "HK", achievementVersion: "official" }], achievementsBySlug: { hk: [] } }))) as typeof fetch,
+  });
+  await cache.ensureFresh(true);
+  cache.setLocalVersion("hk", "unofficial", false, 1);
+  cache.setLocalVersion("hk", "official", false, 2); // escolha mais nova, antes de o site responder
+  assert.equal(cache.confirmLocalVersion("hk", "unofficial", 3), false, "resposta atrasada é ignorada");
+  assert.deepEqual(cache.localVersion("hk"), { version: "official", synced: false, at: 2 });
+  assert.equal(cache.confirmLocalVersion("hk", "official", 4), true);
+  cache.setLocalVersion("hk", "unofficial", false, 5);
+  assert.equal(cache.dropLocalVersion("hk", "official"), false, "só descarta a versão recusada");
+  assert.equal(cache.dropLocalVersion("hk", "unofficial"), true);
+  assert.equal(cache.localVersion("hk"), null);
+  assert.equal(cache.version("hk"), "official", "volta a valer a do site");
+});
+
+test("overlay sem spoiler pelo caminho real: busca no catálogo, CUSTOM pelo nome e conquista desconhecida (nome escondido)", async () => {
+  const { presentAlert } = await import("../../agent/src/modules/overlay/index.ts");
+  const catalog = {
+    byId: (_s: string, id: string) => (id === "pub" ? ach("pub", false) : id === "sec" ? ach("sec", false, { isSecret: true }) : null),
+    byExternal: (_s: string, id: string) => (id === "ACH_S" ? ach("x", false, { isSecret: true }) : null),
+    customByTitle: (_s: string, title: string) => (title === "Meu desafio" ? ach("c", false, { isCustom: true, isSecret: true }) : null),
+  };
+  const on = { spoilerFor: (slug: string | null) => slug === "hk" };
+  const alert = (subjectId: string, name: string, gameSlug = "hk") =>
+    ({ kind: "achievement", title: name, isTest: false, gameSlug, subjectId, payload: { achievementId: subjectId, name, description: "d", image: "https://cdn/i.png" } }) as unknown as Alert;
+  const name = (p: ReturnType<typeof presentAlert>) => (p.kind === "achievement" ? [p.name, p.image, p.description] : null);
+
+  assert.deepEqual(name(presentAlert(alert("pub", "Pública"), on, catalog)), ["Pública", null, null]);
+  assert.deepEqual(name(presentAlert(alert("sec", "Segredo"), on, catalog)), [SECRET_NAME, null, null]);
+  assert.deepEqual(name(presentAlert(alert("ACH_S", "Emulador"), on, catalog)), [SECRET_NAME, null, null]);
+  assert.deepEqual(name(presentAlert(alert("Meu desafio", "Meu desafio"), on, catalog)), [SECRET_NAME, null, null]);
+  assert.deepEqual(name(presentAlert(alert("??", "Desconhecida"), on, catalog)), [SECRET_NAME, null, null], "sem catálogo, esconde");
+  assert.deepEqual(name(presentAlert(alert("sec", "Segredo"), on, undefined)), [SECRET_NAME, null, null]);
+  assert.deepEqual(name(presentAlert(alert("sec", "Segredo", "outro"), on, catalog)), ["Segredo", "https://cdn/i.png", "d"], "spoiler desligado neste jogo");
+  assert.deepEqual(name(presentAlert(alert("sec", "Segredo"), undefined, catalog)), ["Segredo", "https://cdn/i.png", "d"]);
+});
+
+test("leituras do site incluem is_online e is_secret (sem elas, salvar a página zeraria as marcações)", async () => {
+  const { readFileSync } = await import("node:fs");
+  for (const file of ["lib/achievements/repository.ts", "lib/publicCatalog.ts", "lib/publicGamePage.ts"]) {
+    const text = readFileSync(file, "utf8");
+    assert.match(text, /is_online/, file);
+    assert.match(text, /is_secret/, file);
+  }
 });

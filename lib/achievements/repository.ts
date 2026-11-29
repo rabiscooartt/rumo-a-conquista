@@ -125,6 +125,8 @@ export async function loadAchievementsForGame(
       sort_order,
       is_custom,
       is_hidden,
+      is_online,
+      is_secret,
       achievement_progress(
         status,
         earned_at,

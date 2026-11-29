@@ -75,14 +75,15 @@ export function sessionModule(options: { fetchImpl?: typeof fetch; now?: () => n
           });
           const body = (await response.json().catch(() => ({}))) as { ok?: boolean; result?: string; error?: string };
           if (response.ok && body.ok) {
-            cache()?.setLocalVersion(slug, version, true, now());
-            await cache()?.ensureFresh(true);
+            // Só confirma se a escolha local ainda for esta (resposta atrasada não vence a mais nova).
+            if (cache()?.confirmLocalVersion(slug, version, now())) await cache()?.ensureFresh(true);
             ctx.log.info("Versão do jogo confirmada pelo site", { jogo: slug, versao: version, resultado: body.result });
             return { synced: true, reason: null };
           }
-          // Recusa definitiva (jogo inexistente, dados inválidos, token errado): não adianta reenviar.
+          // Recusa definitiva (jogo inexistente, dados inválidos, token errado): não adianta reenviar,
+          // e manter a escolha local faria o agente divergir do site. Volta a valer a versão do site.
           const permanent = response.status === 400 || response.status === 401 || response.status === 422;
-          if (permanent) cache()?.setLocalVersion(slug, version, true, now());
+          if (permanent) cache()?.dropLocalVersion(slug, version);
           ctx.log.warn("O site não aceitou a versão do jogo", { jogo: slug, status: response.status, resultado: body.result ?? null });
           return { synced: false, reason: body.error ?? `HTTP ${response.status}` };
         } catch (error) {

@@ -22,6 +22,22 @@ export function spoilerFreePresentation(base: Presentation, secret: boolean): Pr
   return { ...base, spoilerFree: true, image: null, description: null, name: secret ? SECRET_NAME : base.name };
 }
 
+type SecretLookup = Pick<SiteAchievementsCache, "byId" | "byExternal" | "customByTitle">;
+
+/** Apresentação do alerta com o modo sem spoiler aplicado, quando ligado para o jogo. */
+export function presentAlert(alert: Alert, session: Pick<SessionService, "spoilerFor"> | undefined, cache: SecretLookup | undefined): Presentation {
+  const base = toPresentation(alert);
+  if (base.kind !== "achievement" || !session?.spoilerFor(alert.gameSlug)) return base;
+  const p = alert.payload as Record<string, unknown>;
+  const id = String(p.achievementId ?? alert.subjectId ?? "");
+  const name = typeof p.name === "string" ? p.name : "";
+  const slug = alert.gameSlug;
+  const found =
+    slug && cache ? (id && (cache.byId(slug, id) ?? cache.byExternal(slug, id))) || (name && cache.customByTitle(slug, name)) || null : null;
+  // Sem como saber se é secreta (fora do catálogo local), esconde o nome por segurança.
+  return spoilerFreePresentation(base, found ? found.isSecret === true : true);
+}
+
 /**
  * Fase 4.3 — primeiro apresentador real: Browser Source do OBS servida pelo agente em
  *   http://127.0.0.1:47821/modules/overlay/
@@ -48,16 +64,8 @@ export function overlayModule(
         holdMs: Math.max(MASTERY_TIMING.minHoldMs, ctx.config.alerts.displayMs),
         ...options.masteryTiming,
       });
-      const present = (alert: Alert): Presentation => {
-        const base = toPresentation(alert);
-        if (base.kind !== "achievement") return base;
-        const session = ctx.services.get<SessionService>("session");
-        if (!session?.spoilerFor(alert.gameSlug)) return base;
-        const id = String((alert.payload as Record<string, unknown>).achievementId ?? alert.subjectId ?? "");
-        const cache = ctx.services.get<SiteAchievementsCache>("siteAchievements");
-        const found = alert.gameSlug && id && cache ? (cache.byId(alert.gameSlug, id) ?? cache.byExternal(alert.gameSlug, id)) : null;
-        return spoilerFreePresentation(base, found?.isSecret === true);
-      };
+      const present = (alert: Alert) =>
+        presentAlert(alert, ctx.services.get<SessionService>("session"), ctx.services.get<SiteAchievementsCache>("siteAchievements"));
       hub = new OverlayHub({
         log: ctx.log,
         present,

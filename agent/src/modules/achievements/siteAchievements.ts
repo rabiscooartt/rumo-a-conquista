@@ -91,6 +91,28 @@ export class SiteAchievementsCache {
     this.state.set("gameVersions", this.versions);
   }
 
+  /**
+   * O site confirmou o envio de `version`. Só marca como confirmada se a escolha local ainda for
+   * essa (uma resposta atrasada não sobrescreve uma escolha mais nova). Retorna se confirmou.
+   */
+  confirmLocalVersion(slug: string, version: AchievementVersion, at = Date.now()) {
+    const local = this.versions[slug];
+    if (!local || local.version !== version) return false;
+    this.setLocalVersion(slug, version, true, at);
+    return true;
+  }
+
+  /** O site recusou `version` de vez: descarta a escolha local (volta a valer a do site). */
+  dropLocalVersion(slug: string, version: AchievementVersion) {
+    const local = this.versions[slug];
+    if (!local || local.version !== version) return false;
+    const { [slug]: _dropped, ...rest } = this.versions;
+    void _dropped;
+    this.versions = rest;
+    this.state.set("gameVersions", this.versions);
+    return true;
+  }
+
   /** Conquistas que contam na versão efetiva do jogo. */
   counted(slug: string): SiteAchievement[] {
     const version = this.version(slug);
