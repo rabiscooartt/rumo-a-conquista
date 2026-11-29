@@ -22,6 +22,7 @@ real. A URL do Supabase aponta para `127.0.0.1`, e um vigia de `fetch` bloqueia 
 | `achievement-art-http` | Rota `achievement-art`: envio rastreado e lote de referências. |
 | `pointer-http` | Rotas `banner-settings` e `profile-avatar`, além da reconciliação. |
 | `official-scan` | Fluxo completo da varredura oficial (`officialScan.ts`) no banco real: simulação sem escrita; respostas perdidas e conexões caídas em cada etapa, com retomada sem duplicar; fonte ausente; execução abandonada; duas oficiais com 39 dias. |
+| `manual-time-sql` | Migração 20261130 (tempo total manual): parte do estado de produção (duas restrições de tipo e o corpo atual da função), reproduz o defeito, confere a correção idempotente, eventos existentes, restrições, privilégios, recusa sem a restrição nova, rollback e reaplicação. |
 | `function-hardening-sql` | Migração 20261129 (endurecimento do Security Advisor): estado anterior, aplicação, privilégios das funções de gatilho, `search_path`, gatilhos disparando como `service_role`, rollback e reaplicação. |
 | `source-fence` | Migração 20261120 (diário das fontes, cerca, estado durável), com transações realmente concorrentes: diário de todos os gravadores (inclusive Jornada, convenção, ponteiros, rascunhos e TRUNCATE); varredura com gravação aberta antes da abertura, depois da coleta e entre sincronização e conclusão; prova derrubada por uso novo; conferência viva na autorização; remoção só com varredura posterior ao arquivamento; recusas durante a remoção; orquestrador oficial real; 200 salvamentos concorrentes sem deadlock (p95 < 100 ms); ordem das travas; rollback. `storage.objects` é uma réplica mínima com outro dono, como no Supabase. |
 
@@ -31,7 +32,7 @@ recalcula a cadeia de hashes. Nada disso existe nas migrações.
 
 ## Portas
 
-Os servidores simulados usam `127.0.0.1` nas portas 24412 e 24421–24432, fora das portas
+Os servidores simulados usam `127.0.0.1` nas portas 24412 e 24421–24433, fora das portas
 temporárias do Linux (32768–60999) e do Windows (49152–65535). O executor confere cada porta antes
 e depois de cada suíte e, se ela estiver ocupada, falha com o diagnóstico, sem esperar. Cada suíte
 encerra o próprio servidor em `finally` (`support/server.mjs`).
