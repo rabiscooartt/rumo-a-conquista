@@ -23,6 +23,10 @@ export type SiteAchievement = {
   isCustom?: boolean;
   isHidden?: boolean;
   hidden?: boolean;
+  /** Exige jogo online: fora do total e da Maestria na versão não oficial. */
+  isOnline?: boolean;
+  /** Conquista secreta: o nome não aparece no modo sem spoiler do overlay. */
+  isSecret?: boolean;
 };
 
 export type AchievementSource = "supabase" | "localStorage" | "base";

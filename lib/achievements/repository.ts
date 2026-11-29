@@ -22,6 +22,8 @@ type DatabaseAchievement = {
   sort_order: number;
   is_custom: boolean;
   is_hidden: boolean;
+  is_online?: boolean;
+  is_secret?: boolean;
   achievement_progress?: Array<{
     status: AchievementStatus;
     earned_at: string | null;
@@ -187,6 +189,8 @@ export function mapAchievementRows(rows: unknown[]) {
       officialImage: achievement.official_image ?? undefined,
       isCustom: achievement.is_custom,
       isHidden: achievement.is_hidden,
+      isOnline: achievement.is_online === true,
+      isSecret: achievement.is_secret === true,
     };
   });
 }

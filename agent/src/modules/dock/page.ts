@@ -43,6 +43,7 @@ export const DOCK_HTML = `<!doctype html>
 
   <div class="app-hotkey" id="app-hotkey" hidden>Atalho de captura: <b id="app-hotkey-key">—</b> <button type="button" id="app-hotkey-change">Trocar</button><span id="app-hotkey-error"></span></div>
   <a class="review-link" id="review-link" href="/modules/moments/">Revisar momentos <b id="review-count">0</b></a>
+  <a class="review-link" href="/modules/session/">Preparar sessão</a>
   <a class="review-link" href="/modules/library/">Meus jogos</a>
   <button class="toggle" id="toggle-controls" type="button" aria-expanded="false" aria-controls="controls">Controles</button>
   <section class="controls" id="controls" hidden aria-label="Controles operacionais">

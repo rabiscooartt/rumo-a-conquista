@@ -3,6 +3,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { games as baseGames } from "@/data/games";
 import {
+  countsInVersion,
+  normalizeAchievementVersion,
+  type AchievementVersion,
+} from "@/lib/achievements/version";
+import {
   loadAchievementsForGame,
   mapAchievementRows,
 } from "@/lib/achievements/repository";
@@ -25,6 +30,8 @@ export type FlexibleAchievementInput = {
   isEmblem?: boolean;
   isExophase?: boolean;
   isHidden?: boolean;
+  isOnline?: boolean;
+  isSecret?: boolean;
   [key: string]: unknown;
 };
 
@@ -76,6 +83,8 @@ export type SiteGame = {
   createdAt?: string;
   updatedAt?: string;
   manualTotalPlayedMinutes?: number | null;
+  /** Versão em que o jogo é jogado; na não oficial, as conquistas online não contam. */
+  achievementVersion?: AchievementVersion;
   /** Posição na fila da Próxima Maestria; null quando o jogo está fora dela. */
   backlogOrder?: number | null;
   firstJourney?: FirstJourneyState;
@@ -562,10 +571,14 @@ function calculateAchievementProgress(
   achievementsList: FlexibleAchievementInput[],
   fallbackProgress: unknown,
   firstJourney?: FirstJourneyState,
-  hasConfiguredMastery = false
+  hasConfiguredMastery = false,
+  achievementVersion?: AchievementVersion
 ): AchievementProgressStats {
   const activeAchievements = achievementsList.filter((achievement) => {
-    return readText(achievement.title, "").trim().length > 0;
+    return (
+      readText(achievement.title, "").trim().length > 0 &&
+      countsInVersion(achievement, achievementVersion)
+    );
   });
 
   const journeyIds =
@@ -820,7 +833,8 @@ function normalizeGame(slug: string, game: Partial<SiteGame>): SiteGame {
     achievementsList,
     game.progress,
     firstJourney,
-    hasConfiguredMastery
+    hasConfiguredMastery,
+    game.achievementVersion
   );
 
   // Uma Jornada de Estreia ativa mantém o jogo em progresso, a menos que
@@ -1280,6 +1294,7 @@ function composePublicGame(
       // Sem herdar a ordem de data/games.ts: a fila só existe no banco.
       backlogOrder:
         typeof publicGame.backlogOrder === "number" ? publicGame.backlogOrder : null,
+      achievementVersion: normalizeAchievementVersion(publicGame.achievementVersion),
       createdAt: readText(publicGame.createdAt, seed.createdAt || ""),
       updatedAt: readText(publicGame.updatedAt, seed.updatedAt || ""),
       isHidden: false,

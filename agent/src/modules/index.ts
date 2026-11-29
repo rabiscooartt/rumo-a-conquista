@@ -9,6 +9,7 @@ import { masteryModule } from "./mastery/index.ts";
 import { clipsModule } from "./clips/index.ts";
 import { momentsModule } from "./moments/index.ts";
 import { overlayModule } from "./overlay/index.ts";
+import { sessionModule } from "./session/index.ts";
 
 /**
  * Módulos carregados pelo agente, na ordem de inicialização (o encerramento é inverso).
@@ -18,5 +19,5 @@ import { overlayModule } from "./overlay/index.ts";
  * Próximos blocos: comunidade.
  */
 export function defaultModules(): AgentModule[] {
-  return [diagnosticsModule(), gamesModule(), libraryModule(), achievementsModule(), masteryModule(), clipsModule(), momentsModule(), alertsModule(), overlayModule(), dockModule()];
+  return [diagnosticsModule(), gamesModule(), libraryModule(), achievementsModule(), sessionModule(), masteryModule(), clipsModule(), momentsModule(), alertsModule(), overlayModule(), dockModule()];
 }

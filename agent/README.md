@@ -640,6 +640,28 @@ arquivos. O agente então, **só lendo** (nunca altera jogo, emulador ou saves):
   (`source = steam` e `external_id` com o código da API). Sem ele, o desbloqueio fica pendente de
   associação no site, como já acontece com a Steam oficial.
 
+## Preparar sessão: versão do jogo, conquistas online e modo sem spoiler (Parte D)
+
+Abra pela bandeja (**Preparar sessão**) ou pelo link no dock: `/modules/session/`.
+
+- **Vou jogar [jogo] · versão oficial / não oficial.** A tela sugere "não oficial" quando o jogo está
+  cadastrado em "Meus jogos" com um emulador (CODEX, RUNE ou Goldberg). Escolher o jogo **não muda** a
+  detecção da sessão.
+- **A versão fica no site** (`games.achievement_version`), para a Maestria do site e a do app nunca
+  divergirem. O agente aplica a escolha na hora e a envia por `POST /api/agent/game-version`, com o
+  mesmo `siteAgentToken`. Se o site estiver fora do ar, a versão fica pendente e é reenviada a cada
+  5 minutos.
+- **Conquistas online** (`achievements.is_online`, marcadas no editor do Admin pelo botão **Online**;
+  o editor mostra "Parece online?" quando a descrição sugere) ficam, **só na versão não oficial**,
+  fora do total, da Maestria (no site e no agente) e das sugestões da revisão e do checklist.
+  O campo `is_online` é separado de **Oculta** (`is_hidden`), que continua tirando a conquista do site.
+- **Modo sem spoiler** (local, por jogo ou em todos): o alerta de conquista sai sem imagem e sem
+  descrição. Nas conquistas **secretas** (`achievements.is_secret`, botão **Secreta** no Admin), o
+  nome vira "Conquista secreta". A Maestria não muda.
+- **Ordem de publicação:** primeiro a migração
+  `supabase/migrations/20261129_add_achievement_online_secret_game_version.sql` (só aditiva), depois
+  o deploy do site. Antes disso, o app novo continua funcionando, mas a versão fica pendente.
+
 ## Como as próximas fases se encaixam
 
 Cada novo módulo implementa `AgentModule` e entra na lista em `modules/index.ts`. Um módulo

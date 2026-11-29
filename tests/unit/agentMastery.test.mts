@@ -86,7 +86,7 @@ test("catálogo: conquistas ocultas ficam fora; dados do jogo (Jornada concluíd
   });
   assert.equal(await cache.ensureFresh(true), true);
   assert.deepEqual(cache.forGame("hk").map((a) => a.id), ["a"]);
-  assert.deepEqual(cache.game("hk"), { title: "Hollow Knight", journeyIds: ["x"], finalBadge: { title: "Lenda", image: "https://cdn/m.png" } });
+  assert.deepEqual(cache.game("hk"), { title: "Hollow Knight", journeyIds: ["x"], finalBadge: { title: "Lenda", image: "https://cdn/m.png" }, achievementVersion: "official" });
   assert.deepEqual(cache.game("hd")?.journeyIds, [], "Jornada em andamento não conta");
   assert.equal(cache.game("hd")?.finalBadge?.image, null, "só imagem https");
   assert.equal(cache.game("fora"), null);

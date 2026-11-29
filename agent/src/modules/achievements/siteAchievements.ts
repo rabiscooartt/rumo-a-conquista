@@ -15,7 +15,19 @@ export type SiteAchievement = {
   /** Vínculo com a fonte oficial (ex.: source "steam" + external_id = nome da API da Steam). */
   source?: string | null;
   externalId?: string | null;
+  /** Exige jogo online: na versão não oficial, fica fora da Maestria e das sugestões. */
+  isOnline?: boolean;
+  /** Conquista secreta: no modo sem spoiler, o nome não aparece no alerta. */
+  isSecret?: boolean;
 };
+
+/** Versão em que o jogo é jogado (Parte D). */
+export type AchievementVersion = "official" | "unofficial";
+
+/** A conquista conta nesta versão? A mesma regra do site (lib/achievements/version.ts). */
+export function countsInVersion(achievement: { isOnline?: boolean }, version: AchievementVersion | undefined) {
+  return !(version === "unofficial" && achievement.isOnline === true);
+}
 
 /** Dados do jogo publicados pelo site que entram no critério de progresso (Maestria). */
 export type SiteGameMeta = {
@@ -23,7 +35,12 @@ export type SiteGameMeta = {
   /** Jornada de Estreia concluída: os ids escolhidos contam como concluídos no site. */
   journeyIds: string[];
   finalBadge: { title: string | null; image: string | null } | null;
+  /** Versão efetiva: a escolhida no aplicativo (mesmo antes de o site confirmar) ou a do site. */
+  achievementVersion?: AchievementVersion;
 };
+
+/** Versão escolhida no aplicativo; synced = o site já confirmou. */
+export type LocalVersion = { version: AchievementVersion; synced: boolean; at: number };
 
 type Snapshot = { fetchedAt: number | null; bySlug: Record<string, SiteAchievement[]>; games?: Record<string, SiteGameMeta> };
 type StateLike = { get<T>(key: string): T | undefined; set(key: string, value: unknown): void };
@@ -41,6 +58,7 @@ export class SiteAchievementsCache {
   private readonly fetchImpl: typeof fetch;
   private readonly ttlMs: number;
   private snapshot: Snapshot;
+  private versions: Record<string, LocalVersion>;
 
   constructor(options: { siteUrl: string; state: StateLike; log: Logger; fetchImpl?: typeof fetch; ttlMs?: number }) {
     this.siteUrl = options.siteUrl;
@@ -49,6 +67,34 @@ export class SiteAchievementsCache {
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.ttlMs = options.ttlMs ?? 10 * 60_000;
     this.snapshot = this.state.get<Snapshot>("siteAchievements") ?? { fetchedAt: null, bySlug: {} };
+    this.versions = this.state.get<Record<string, LocalVersion>>("gameVersions") ?? {};
+  }
+
+  /** Versão efetiva do jogo: a local (aplicativo) vence; sem ela, a publicada pelo site. */
+  version(slug: string): AchievementVersion {
+    return this.versions[slug]?.version ?? this.snapshot.games?.[slug]?.achievementVersion ?? "official";
+  }
+
+  localVersion(slug: string): LocalVersion | null {
+    return this.versions[slug] ?? null;
+  }
+
+  /** Versões escolhidas no aplicativo que o site ainda não confirmou. */
+  pendingVersions(): Array<{ slug: string } & LocalVersion> {
+    return Object.entries(this.versions)
+      .filter(([, v]) => !v.synced)
+      .map(([slug, v]) => ({ slug, ...v }));
+  }
+
+  setLocalVersion(slug: string, version: AchievementVersion, synced: boolean, at = Date.now()) {
+    this.versions = { ...this.versions, [slug]: { version, synced, at } };
+    this.state.set("gameVersions", this.versions);
+  }
+
+  /** Conquistas que contam na versão efetiva do jogo. */
+  counted(slug: string): SiteAchievement[] {
+    const version = this.version(slug);
+    return this.forGame(slug).filter((a) => countsInVersion(a, version));
   }
 
   info() {
@@ -88,6 +134,8 @@ export class SiteAchievementsCache {
               completed: progress?.status === "completed",
               source: text(row.source),
               externalId: text(row.external_id),
+              isOnline: row.is_online === true,
+              isSecret: row.is_secret === true,
             };
           })
           .filter((a) => a.title);
@@ -107,6 +155,7 @@ export class SiteAchievementsCache {
           title: text(game.title) ?? slug,
           journeyIds,
           finalBadge: badge && typeof badge === "object" ? { title: text(badge.title), image: badgeImage && /^https:\/\//.test(badgeImage) ? badgeImage : null } : null,
+          achievementVersion: game.achievementVersion === "unofficial" ? "unofficial" : "official",
         };
       }
       this.snapshot = { fetchedAt: Date.now(), bySlug, games };
@@ -120,7 +169,8 @@ export class SiteAchievementsCache {
 
   /** Jogo publicado no catálogo (null = fora do catálogo ou cópia antiga sem dados de jogos). */
   game(slug: string): SiteGameMeta | null {
-    return this.snapshot.games?.[slug] ?? null;
+    const game = this.snapshot.games?.[slug];
+    return game ? { ...game, achievementVersion: this.version(slug) } : null;
   }
 
   forGame(slug: string): SiteAchievement[] {

@@ -2,6 +2,8 @@ import "server-only";
 
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { AchievementRow, AchievementSyncStore, ProgressRow } from "@/lib/agentSync/achievementUnlock";
+import type { GameVersionStore } from "@/lib/agentSync/gameVersion";
+import { normalizeAchievementVersion } from "@/lib/achievements/version";
 
 const OWNER_KEY = "default";
 const COLUMNS = "id, legacy_id, title, game_slug";
@@ -74,6 +76,28 @@ export function supabaseAchievementSyncStore(): AchievementSyncStore {
         throw error;
       }
       return true;
+    },
+  };
+}
+
+/** Versão do jogo (Parte D). Não toca em updated_at, que ordena os Jogos Recentes. */
+export function supabaseGameVersionStore(): GameVersionStore {
+  const client = createAdminSupabaseClient();
+  return {
+    async getVersion(slug) {
+      const { data, error } = await client
+        .from("games")
+        .select("slug, is_deleted, achievement_version")
+        .eq("slug", slug)
+        .maybeSingle();
+      if (error) throw error;
+      const row = data as { is_deleted?: boolean; achievement_version?: string } | null;
+      if (!row || row.is_deleted === true) return null;
+      return normalizeAchievementVersion(row.achievement_version);
+    },
+    async setVersion(slug, version) {
+      const { error } = await client.from("games").update({ achievement_version: version }).eq("slug", slug);
+      if (error) throw error;
     },
   };
 }

@@ -5,6 +5,7 @@ import { games as legacyGames } from "@/data/games";
 import { HOME_CATALOG_CACHE_TAG } from "@/lib/homeInitialData";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { SiteGame } from "@/lib/useSiteGames";
+import { normalizeAchievementVersion } from "@/lib/achievements/version";
 
 const OWNER_KEY = "default";
 
@@ -29,6 +30,8 @@ type AchievementRow = {
   sort_order: number;
   is_custom: boolean;
   is_hidden: boolean;
+  is_online?: boolean;
+  is_secret?: boolean;
   source: string | null;
   external_id: string | null;
   official_image: string | null;
@@ -94,6 +97,8 @@ function normalizeAchievement(
     image: progress?.image_override || achievement.image || "",
     isCustom: achievement.is_custom,
     isHidden: achievement.is_hidden,
+    isOnline: achievement.is_online === true,
+    isSecret: achievement.is_secret === true,
     source: achievement.source ?? "manual",
     externalId: achievement.external_id ?? undefined,
     officialImage: achievement.official_image ?? undefined,
@@ -132,7 +137,7 @@ async function loadPublicGamePageUncached(slug: string): Promise<SiteGame | null
     client
       .from("games")
       .select(
-        "slug, title, subtitle, status, progress, hours, current_objective, image, card_image, platform, genres, final_badge, emblem, trophies, review, manual_total_played_minutes, created_at, updated_at, is_hidden, is_deleted"
+        "slug, title, subtitle, status, progress, hours, current_objective, image, card_image, platform, genres, final_badge, emblem, trophies, review, manual_total_played_minutes, achievement_version, created_at, updated_at, is_hidden, is_deleted"
       )
       .eq("slug", normalizedSlug)
       .eq("is_deleted", false)
@@ -141,7 +146,7 @@ async function loadPublicGamePageUncached(slug: string): Promise<SiteGame | null
     client
       .from("achievements")
       .select(
-        "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, source, external_id, official_image, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override)"
+        "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, source, external_id, official_image, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override)"
       )
       .eq("game_slug", normalizedSlug)
       .eq("is_hidden", false)
@@ -232,6 +237,7 @@ async function loadPublicGamePageUncached(slug: string): Promise<SiteGame | null
       typeof game.manual_total_played_minutes === "number"
         ? game.manual_total_played_minutes
         : null,
+    achievementVersion: normalizeAchievementVersion(game.achievement_version),
     achievementsList,
     achievementsSource: rows.length > 0 ? "supabase" : "base",
   } as SiteGame;

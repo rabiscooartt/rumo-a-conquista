@@ -280,6 +280,7 @@ function refreshTray() {
     Menu.buildFromTemplate([
       { label: "Abrir", click: () => showMain() },
       { label: "Revisar momentos", click: () => showMain("/modules/moments/") },
+      { label: "Preparar sessão", click: () => showMain("/modules/session/") },
       { label: "Meus jogos", click: () => showMain("/modules/library/") },
       { label: `Marcar momento${settings.hotkey ? `  (${settings.hotkey.replace(/\+/g, " + ")})` : ""}`, click: () => void markMoment("bandeja") },
       { label: "Trocar atalho de captura…", click: () => showSettings() },
