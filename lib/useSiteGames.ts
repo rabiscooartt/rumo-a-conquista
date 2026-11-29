@@ -165,8 +165,12 @@ export type HomeGamesCatalog = {
   achievementsBySlug: Record<string, unknown[]>;
 };
 
-/** Acima disso, o dado do servidor pode vir do cache e o navegador confere em segundo plano. */
-export const HOME_DATA_MAX_AGE_MS = 10_000;
+/**
+ * Acima disso, o navegador confere o catálogo em segundo plano. Igual ao cache do servidor (60 s):
+ * gravações do Admin e do agente invalidam esse cache, e /api/games/catalog responde do mesmo cache;
+ * conferir antes disso só baixaria de novo os mesmos dados (~142 KB).
+ */
+export const HOME_DATA_MAX_AGE_MS = 60_000;
 
 export const GAMES_UPDATED_EVENT = "rumo-a-conquista-games-updated";
 export const ACHIEVEMENTS_UPDATED_EVENT =
