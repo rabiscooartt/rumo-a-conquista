@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { games as baseGames } from "@/data/games";
+import { createFocusRefreshGate } from "@/lib/focusRefreshGate";
 import {
   loadAchievementsForGame,
   mapAchievementRows,
@@ -1319,8 +1320,15 @@ export function useSiteGames({
   const [hiddenGameSlugs, setHiddenGameSlugs] = useState<string[]>([]);
   const [deletedGameSlugs, setDeletedGameSlugs] = useState<string[]>([]);
   const [isLoaded, setIsLoaded] = useState(hasInitialCatalog);
+  // Releituras pela volta do foco: no máximo uma a cada 60 s, contadas da última leitura boa.
+  const [focusGate] = useState(() => {
+    const gate = createFocusRefreshGate(() => Date.now());
+    if (hasInitialCatalog) gate.markSuccess(initialGeneratedAt);
+    return gate;
+  });
 
-  const loadGames = useCallback(async () => {
+  /** Retorna true quando dados atualizados foram aplicados. */
+  const loadGames = useCallback(async (): Promise<boolean> => {
     if (publicOnly) {
       const publicGames = await loadPublicGamesWithAchievements(baseGamesMap);
 
@@ -1328,7 +1336,7 @@ export function useSiteGames({
       if (publicGames) setCustomGames(publicGames);
       setLoadFailed(!publicGames);
       setIsLoaded(true);
-      return;
+      return publicGames !== null;
     }
 
     try {
@@ -1343,7 +1351,7 @@ export function useSiteGames({
         );
         setDeletedGameSlugs([]);
         setIsLoaded(true);
-        return;
+        return true;
       }
 
       // Visitantes carregam o catálogo público do banco para que emblemas,
@@ -1357,7 +1365,7 @@ export function useSiteGames({
       );
       setDeletedGameSlugs([]);
       setIsLoaded(true);
-      return;
+      return true;
 
       // Supabase é a fonte oficial. Mesmo que a resposta venha vazia,
       // não reativamos dados antigos do localStorage.
@@ -1369,6 +1377,7 @@ export function useSiteGames({
       );
       setDeletedGameSlugs([]);
       setIsLoaded(true);
+      return true;
     } catch (error) {
       console.error("[Games] Falha ao sincronizar com a API:", error);
 
@@ -1379,30 +1388,46 @@ export function useSiteGames({
       setHiddenGameSlugs([]);
       setDeletedGameSlugs([]);
       setIsLoaded(true);
+      return true;
     }
   }, [baseGamesMap, publicOnly]);
+
+  const runLoad = useCallback(async () => {
+    focusGate.begin();
+    let success = false;
+    try {
+      success = await loadGames();
+    } finally {
+      focusGate.end(success);
+    }
+  }, [focusGate, loadGames]);
 
   useEffect(() => {
     // Dados recentes do servidor dispensam nova leitura; os do cache são conferidos sem apagar a tela.
     const catalogAge = Date.now() - initialGeneratedAt;
-    if (!hasInitialCatalog || catalogAge > HOME_DATA_MAX_AGE_MS) void loadGames();
+    if (!hasInitialCatalog || catalogAge > HOME_DATA_MAX_AGE_MS) void runLoad();
 
+    // Jogos/conquistas alterados e storage: sempre releem na hora.
     const handleUpdate = () => {
-      void loadGames();
+      void runLoad();
+    };
+    // Volta do foco: só se a última leitura boa tiver 60 s ou mais (o cache do servidor dura 60 s).
+    const handleFocus = () => {
+      if (focusGate.shouldRefreshOnFocus()) void runLoad();
     };
 
     window.addEventListener(GAMES_UPDATED_EVENT, handleUpdate);
     window.addEventListener(ACHIEVEMENTS_UPDATED_EVENT, handleUpdate);
     window.addEventListener("storage", handleUpdate);
-    window.addEventListener("focus", handleUpdate);
+    window.addEventListener("focus", handleFocus);
 
     return () => {
       window.removeEventListener(GAMES_UPDATED_EVENT, handleUpdate);
       window.removeEventListener(ACHIEVEMENTS_UPDATED_EVENT, handleUpdate);
       window.removeEventListener("storage", handleUpdate);
-      window.removeEventListener("focus", handleUpdate);
+      window.removeEventListener("focus", handleFocus);
     };
-  }, [hasInitialCatalog, initialGeneratedAt, loadGames]);
+  }, [focusGate, hasInitialCatalog, initialGeneratedAt, runLoad]);
 
   function emitUpdate() {
     window.dispatchEvent(new Event(GAMES_UPDATED_EVENT));

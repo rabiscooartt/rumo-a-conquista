@@ -3,9 +3,9 @@
 import { FormEvent, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { usePathname, useRouter } from "next/navigation";
+import { AUTH_CHANGED_EVENT, setAdminAuthenticated, useAdminStatus } from "@/lib/adminStatus";
 
 const AVATAR_SRC = "/images/avatar.png";
-const AUTH_CHANGED_EVENT = "rumo-admin-auth-changed";
 const OPEN_LOGIN_EVENT = "rumo-admin-open-login";
 
 export { AUTH_CHANGED_EVENT, OPEN_LOGIN_EVENT };
@@ -36,47 +36,23 @@ export default function AdminAvatarLogin({
   const [loginNext, setLoginNext] = useState("");
 
   const [isOpen, setIsOpen] = useState(false);
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
-  const [isLoaded, setIsLoaded] = useState(false);
+  // Estado compartilhado com a Navbar e a Atividade: uma consulta ao servidor por aba.
+  const { authenticated: isAuthenticated, isLoaded } = useAdminStatus();
   const [imageHasError, setImageHasError] = useState(false);
   const [user, setUser] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  async function refreshStatus() {
-    try {
-      const response = await fetch("/api/admin/auth/status", {
-        method: "GET",
-        cache: "no-store",
-      });
-      const data = (await response.json()) as { authenticated?: boolean };
-      setIsAuthenticated(data.authenticated === true);
-    } catch {
-      setIsAuthenticated(false);
-    } finally {
-      setIsLoaded(true);
-    }
-  }
-
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    void refreshStatus();
-
-    function handleAuthChanged() {
-      void refreshStatus();
-    }
-
     function handleOpenLogin() {
       setError("");
       setIsOpen(true);
     }
 
-    window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
     window.addEventListener(OPEN_LOGIN_EVENT, handleOpenLogin);
 
     return () => {
-      window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
       window.removeEventListener(OPEN_LOGIN_EVENT, handleOpenLogin);
     };
   }, []);
@@ -143,7 +119,7 @@ export default function AdminAvatarLogin({
         return;
       }
 
-      setIsAuthenticated(true);
+      setAdminAuthenticated(true);
       setIsOpen(false);
       setPassword("");
       window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
@@ -169,7 +145,7 @@ export default function AdminAvatarLogin({
     try {
       await logoutAdmin();
     } finally {
-      setIsAuthenticated(false);
+      setAdminAuthenticated(false);
       setIsSubmitting(false);
       router.refresh();
     }

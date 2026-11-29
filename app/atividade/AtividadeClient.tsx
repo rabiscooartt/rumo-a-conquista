@@ -12,7 +12,7 @@ import {
 import Navbar from "@/components/Navbar";
 import StarRating from "@/components/StarRating";
 import BannerBackground from "@/components/BannerBackground";
-import { AUTH_CHANGED_EVENT } from "@/components/AdminAvatarLogin";
+import { AUTH_CHANGED_EVENT, setAdminAuthenticated, useAdminStatus } from "@/lib/adminStatus";
 import { formatAchievementDescription, formatAchievementTitle, useSiteGames } from "@/lib/useSiteGames";
 import { homeImageSrc } from "@/lib/homeImages";
 import {
@@ -1441,46 +1441,12 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
     updateEntry,
     removeEntry,
   } = useJourneyEntries();
-  const [isAdminMode, setIsAdminMode] = useState(adminSession);
-  const [isAdminStatusLoaded, setIsAdminStatusLoaded] = useState(true);
+  // A sessão lida pelo servidor vale até o estado compartilhado (o mesmo da Navbar) responder;
+  // login e logout chegam pelo evento AUTH_CHANGED_EVENT, sem consulta própria desta página.
+  const adminStatus = useAdminStatus();
+  const isAdminMode = adminStatus.isLoaded ? adminStatus.authenticated : adminSession;
   // Visitantes leem só o catálogo público, numa requisição; o Admin mantém a leitura completa para editar.
   const { gamesList, updateGame } = useSiteGames({ publicOnly: !isAdminMode });
-
-  useEffect(() => {
-    async function refreshAdminStatus() {
-      try {
-        const response = await fetch("/api/admin/auth/status", {
-          method: "GET",
-          cache: "no-store",
-        });
-
-        if (!response.ok) {
-          setIsAdminMode(false);
-          return;
-        }
-
-        const data = (await response.json()) as {
-          authenticated?: boolean;
-        };
-
-        setIsAdminMode(data.authenticated === true);
-      } catch {
-        setIsAdminMode(false);
-      } finally {
-        setIsAdminStatusLoaded(true);
-      }
-    }
-
-    function handleAuthChanged() {
-      void refreshAdminStatus();
-    }
-
-    window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
-
-    return () => {
-      window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
-    };
-  }, []);
 
   async function handleSidebarLogout() {
     try {
@@ -1489,7 +1455,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
         cache: "no-store",
       });
     } finally {
-      setIsAdminMode(false);
+      setAdminAuthenticated(false);
       window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
       window.location.reload();
     }
@@ -2259,7 +2225,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
             </div>
 
             <div className="mt-auto space-y-2 pt-8">
-              {isAdminStatusLoaded && isAdminMode ? (
+              {isAdminMode ? (
                 <button
                   type="button"
                   onClick={() => void handleSidebarLogout()}
