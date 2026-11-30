@@ -2440,7 +2440,8 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
 
               <div className="mt-4">
               <section className="rounded-[14px] border border-white/[0.10] bg-[#090b0f]">
-                <div className="border-b border-white/[0.08] px-3 pt-3">
+                {/* Celular: as abas só aparecem com os filtros abertos (a partir de sm, sempre visíveis). */}
+                <div className={`border-b border-white/[0.08] px-3 pt-3 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                   <div className="flex items-center gap-1">
                     {(
                       [
@@ -2475,6 +2476,12 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                 </div>
 
                 <div className="flex flex-col gap-2.5 p-3 max-sm:grid max-sm:grid-cols-[2.75rem_minmax(0,1fr)] max-sm:gap-2 sm:p-4 md:flex-row md:flex-wrap 2xl:flex-nowrap">
+                  {/* Celular, filtros recolhidos: título da seção acima de [filtros] [busca]. */}
+                  {!mobileFiltersOpen ? (
+                    <p className="col-span-2 px-1 text-[12px] font-black uppercase tracking-[0.16em] text-white/65 sm:hidden">
+                      {activeTab === "jogos" ? "Atividades recentes" : activeTab === "conquistas" ? "Conquistas recentes" : "Reviews recentes"}
+                    </p>
+                  ) : null}
                   <MobileFiltersToggle
                     open={mobileFiltersOpen}
                     onToggle={() => setMobileFiltersOpen((open) => !open)}
@@ -2825,7 +2832,8 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
 
                 {activeTab === "jogos" && (
                   <div className="px-3 pb-3">
-                    <p className="mb-2 px-1 text-[12px] font-black uppercase tracking-[0.16em] text-white/65">
+                    {/* No celular com filtros recolhidos, este título já aparece acima da busca. */}
+                    <p className={`mb-2 px-1 text-[12px] font-black uppercase tracking-[0.16em] text-white/65 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                       Atividades recentes
                     </p>
 
