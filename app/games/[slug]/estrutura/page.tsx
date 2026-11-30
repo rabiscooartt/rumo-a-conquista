@@ -9,7 +9,7 @@ import { useSiteGames } from "@/lib/useSiteGames";
 export default function GameStructurePreviewPage() {
   const params = useParams();
   const slug = String(params?.slug || "");
-  const { gamesMap, isLoaded } = useSiteGames();
+  const { gamesMap, isLoaded } = useSiteGames({ publicOnly: true });
   const game = gamesMap[slug];
 
   if (!isLoaded) {

@@ -1406,7 +1406,7 @@ function ActivityRow({
             : "—"}
         </p>
 
-        <p className="mt-1 hidden text-[8px] font-black md:block uppercase tracking-[0.12em] text-white/25">
+        <p className="mt-1 hidden text-[10px] font-black md:block uppercase tracking-[0.12em] text-white/35">
           Tempo jogado
         </p>
       </div>
@@ -2281,6 +2281,10 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                   Acompanhe seus dias de jogo, horas investidas e
                   conquistas ao longo do tempo.
                 </p>
+
+                <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">
+                  Números dos últimos 60 dias
+                </p>
               </div>
 
               {isAdminMode && (
@@ -3108,6 +3112,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
 
                   <SummaryFlame className="h-[18px] w-[18px] text-red-500" />
                 </div>
+                <p className="mt-1 pl-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-white/45">Últimos 60 dias</p>
 
                 <div className="mt-3 space-y-3.5">
                   {[
@@ -3166,6 +3171,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                   <span className="h-5 w-0.5 rounded-full bg-red-500" />
                   DISTRIBUIÇÃO DE TEMPO
                 </h2>
+                <p className="mt-1 pl-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-white/45">Últimos 60 dias</p>
 
                 <div className="mt-4 flex items-center gap-4">
                   <div
