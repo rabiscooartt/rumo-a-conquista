@@ -15,6 +15,7 @@ import BannerBackground from "@/components/BannerBackground";
 import { AUTH_CHANGED_EVENT, setAdminAuthenticated, useAdminStatus } from "@/lib/adminStatus";
 import { formatAchievementDescription, formatAchievementTitle, useSiteGames } from "@/lib/useSiteGames";
 import { homeImageSrc } from "@/lib/homeImages";
+import MobileFiltersToggle from "@/components/MobileFiltersToggle";
 import {
   type JourneyEntry,
   type JourneyEntryInput,
@@ -1482,6 +1483,8 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
   const [achievementPlatformFilter, setAchievementPlatformFilter] = useState("all");
   const [gameMonthFilter, setGameMonthFilter] = useState("all");
   const [gamePlatformFilter, setGamePlatformFilter] = useState("all");
+  // Celular: Mês e Plataforma ficam num painel aberto pelo botão de filtros ao lado da busca (a partir de sm, sempre visíveis).
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [openActivityFilter, setOpenActivityFilter] = useState<"month" | "platform" | "achievement-month" | "achievement-platform" | "game-month" | "game-platform" | null>(null);
   const activityFiltersRef = useRef<HTMLDivElement | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -2471,7 +2474,18 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2.5 p-3 max-sm:gap-2 sm:p-4 md:flex-row md:flex-wrap 2xl:flex-nowrap">
+                <div className="flex flex-col gap-2.5 p-3 max-sm:grid max-sm:grid-cols-[2.75rem_minmax(0,1fr)] max-sm:gap-2 sm:p-4 md:flex-row md:flex-wrap 2xl:flex-nowrap">
+                  <MobileFiltersToggle
+                    open={mobileFiltersOpen}
+                    onToggle={() => setMobileFiltersOpen((open) => !open)}
+                    active={activeTab === "reviews"
+                      ? reviewMonthFilter !== "recent-two" || reviewPlatformFilter !== "all"
+                      : activeTab === "conquistas"
+                        ? achievementMonthFilter !== "all" || achievementPlatformFilter !== "all"
+                        : gameMonthFilter !== "all" || gamePlatformFilter !== "all"}
+                    controls="activity-mobile-filters"
+                    className="rounded-xl"
+                  />
                   <div className="relative min-w-0 md:flex-1 md:basis-[320px]">
                     <IconSearch className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-white/25" />
 
@@ -2492,7 +2506,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                   </div>
 
                   {activeTab === "reviews" ? (
-                    <div ref={activityFiltersRef} className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row md:shrink-0">
+                    <div ref={activityFiltersRef} id="activity-mobile-filters" className={`grid w-full grid-cols-2 gap-2 max-sm:col-span-2 sm:flex sm:w-auto sm:flex-row md:shrink-0 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                       <div className="relative">
                         <button
                           type="button"
@@ -2597,7 +2611,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                       </div>
                     </div>
                   ) : activeTab === "conquistas" ? (
-                    <div ref={activityFiltersRef} className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row md:shrink-0">
+                    <div ref={activityFiltersRef} id="activity-mobile-filters" className={`grid w-full grid-cols-2 gap-2 max-sm:col-span-2 sm:flex sm:w-auto sm:flex-row md:shrink-0 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                       <div className="relative">
                         <button
                           type="button"
@@ -2702,7 +2716,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                       </div>
                     </div>
                   ) : (
-                    <div ref={activityFiltersRef} className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row md:shrink-0">
+                    <div ref={activityFiltersRef} id="activity-mobile-filters" className={`grid w-full grid-cols-2 gap-2 max-sm:col-span-2 sm:flex sm:w-auto sm:flex-row md:shrink-0 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                       <div className="relative">
                         <button
                           type="button"

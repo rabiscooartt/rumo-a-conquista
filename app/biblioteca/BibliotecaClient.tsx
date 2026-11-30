@@ -11,6 +11,7 @@ import { fallbackToOriginal, homeImageSrc } from "@/lib/homeImages";
 import { getTrophyRank, TROPHY_META, type TrophyRank } from "@/lib/trophyRanks";
 import { games as baseGames } from "@/data/games";
 import { useJourneyEntries } from "@/lib/useJourneyEntries";
+import MobileFiltersToggle from "@/components/MobileFiltersToggle";
 
 
 function SvgIcon({
@@ -1931,6 +1932,8 @@ export default function BibliotecaClient({
   const [search, setSearch] = useState(initialSearch);
   const [platformFilter, setPlatformFilter] = useState("all");
   const [filterMenu, setFilterMenu] = useState<"status" | "platform" | "sort" | null>(null);
+  // Celular: Status, Plataformas e ordenação ficam num painel aberto pelo botão de filtros ao lado da busca (a partir de sm, sempre visíveis).
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("recent");
   // "auto": lista no celular e grade a partir de 640px, decidido só por CSS para não trocar após carregar.
   const [viewMode, setViewMode] = useState<"auto" | "list" | "grid">("auto");
@@ -2809,6 +2812,14 @@ export default function BibliotecaClient({
                     <IconGrid className="h-[18px] w-[18px]" />
                   </button>
 
+                  <MobileFiltersToggle
+                    open={mobileFiltersOpen}
+                    onToggle={() => setMobileFiltersOpen((open) => !open)}
+                    active={activeFilter !== "all" || platformFilter !== "all" || sortMode !== "recent"}
+                    controls="library-mobile-filters"
+                    className="h-10 w-10 shrink-0 rounded-xl"
+                  />
+
                   <div className="relative min-w-0 flex-1">
                     <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/30">⌕</span>
                     <input
@@ -2821,8 +2832,8 @@ export default function BibliotecaClient({
 
                 </div>
 
-                {/* Celular: Status, Plataformas e ordenação dividem a largura em uma faixa (quebram para duas só em telas muito estreitas). */}
-                <div className="mt-2 flex flex-wrap items-center gap-2 max-sm:gap-1.5">
+                {/* Celular: Status, Plataformas e ordenação dividem a largura em uma faixa (quebram para duas só em telas muito estreitas); recolhida até o botão de filtros abrir. */}
+                <div id="library-mobile-filters" className={`mt-2 flex flex-wrap items-center gap-2 max-sm:gap-1.5 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                   <div className="relative max-sm:flex-1">
                     <button
                       type="button"
