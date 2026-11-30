@@ -8,6 +8,7 @@ import PlatformIcon from "@/components/PlatformIcon";
 import StarRating from "@/components/StarRating";
 import { type HomeGamesCatalog, type SiteGame, useSiteGames } from "@/lib/useSiteGames";
 import { games as baseGames } from "@/data/games";
+import { supabase } from "@/lib/supabase";
 import { fallbackToOriginal, homeImageSrc, lightImageCandidates } from "@/lib/homeImages";
 
 type HomeGame = SiteGame & {
@@ -398,7 +399,8 @@ function Stat({ symbol, value, label, divided = false }: { symbol: string; value
         <StatIcon symbol={symbol} />
       </span>
       <div className="min-w-0">
-        <p className="rac-stat-value truncate text-[18px] font-black leading-none tracking-tight text-white">{value}</p>
+        {/* Celular: unidade do tempo de jogo em maiúscula ("113 H"). */}
+        <p className={`rac-stat-value truncate text-[18px] font-black leading-none tracking-tight text-white ${symbol === "clock" ? "max-sm:uppercase" : ""}`}>{value}</p>
         <p className={`mt-1 !text-[12px] font-medium leading-[1.25] text-white/55 ${label === "Conquistas desbloqueadas" ? "2xl:whitespace-nowrap" : ""}`}>{label}</p>
       </div>
     </div>
@@ -718,16 +720,67 @@ function getRecentGameRating(game: HomeGame) {
     : 0;
 }
 
-function getRecentGameDate(game: HomeGame) {
-  const title = normalizeKey(game.title);
-  if (title === "crisoltheaterofidols") return "27/03/2026 → 06/04/2026";
-  if (title === "hogwartslegacy") return "25/01/2026 → 10/02/2026";
+// Reserva manual para jogos anteriores à aba Atividade (sem registros lá). O início real vem do primeiro
+// registro do jogo na Atividade; o término de reserva só vale se o registro da Maestria não carregar.
+const RECENT_GAME_KNOWN_DATES: Record<string, { start: string; end?: string }> = {
+  crisoltheaterofidols: { start: "27/03/2026", end: "06/04/2026" },
+  hogwartslegacy: { start: "25/01/2026", end: "10/02/2026" },
+};
+
+/** "AAAA-MM-DD" (ou ISO) para "DD/MM/AAAA", sem conversão de fuso. */
+function formatIsoDay(value: string) {
+  const isoDate = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return isoDate ? `${isoDate[3]}/${isoDate[2]}/${isoDate[1]}` : "";
+}
+
+/** Primeiro registro de cada jogo na aba Atividade (journey_entries), por slug e por título normalizado. */
+function buildFirstActivityDates(rows: Array<{ gameSlug?: unknown; gameTitle?: unknown; date?: unknown }>) {
+  const firstDates: Record<string, string> = {};
+  for (const row of rows) {
+    const day = formatIsoDay(readText(row.date, ""));
+    if (!day) continue;
+    const sortable = day.split("/").reverse().join("");
+    for (const key of [readText(row.gameSlug, "").trim(), normalizeKey(readText(row.gameTitle, ""))]) {
+      if (!key) continue;
+      const current = firstDates[key];
+      if (!current || sortable < current.split("/").reverse().join("")) firstDates[key] = day;
+    }
+  }
+  return firstDates;
+}
+
+/**
+ * Data de término = data em que a Maestria foi conquistada. Ela vem do registro da Maestria Final
+ * (firstJourney.achievementMeta["<slug>-final-mastery"].date), gravado pelo admin junto com a conquista;
+ * sem esse registro não há término.
+ */
+function getFinalMasteryDate(game: HomeGame) {
+  const raw = readText(game.firstJourney?.achievementMeta?.[game.slug + "-final-mastery"]?.date, "").trim();
+  return formatIsoDay(raw) || (/^\d{2}\/\d{2}\/\d{4}$/.test(raw) ? raw : "");
+}
+
+/**
+ * Início = primeiro registro do jogo na aba Atividade; término = data da Maestria.
+ * firstActivityDates vem de buildFirstActivityDates (vazio enquanto a consulta não termina).
+ */
+function getRecentGameDates(game: HomeGame, firstActivityDates: Record<string, string> = {}) {
+  const known = RECENT_GAME_KNOWN_DATES[normalizeKey(game.title)];
+  const start = firstActivityDates[game.slug] || firstActivityDates[normalizeKey(game.title)] || known?.start || "";
+  const end = getFinalMasteryDate(game) || known?.end || "";
+  if (end) return { start, end, other: "" };
 
   const raw = readText(game.updatedAt, "") || readText(game.createdAt, "");
-  if (!raw) return "";
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("pt-BR", { timeZone: HOME_TIME_ZONE });
+  const date = raw ? new Date(raw) : null;
+  const other = date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString("pt-BR", { timeZone: HOME_TIME_ZONE })
+    : "";
+  return { start, end: "", other };
+}
+
+function getRecentGameDate(game: HomeGame, firstActivityDates: Record<string, string> = {}) {
+  const { start, end, other } = getRecentGameDates(game, firstActivityDates);
+  if (end) return start ? `${start} → ${end}` : end;
+  return other;
 }
 
 function parseRecentGameTimestamp(value: unknown) {
@@ -845,6 +898,21 @@ export default function LandingHome({
   initialAvatar: InitialAvatar | null;
 }) {
   const { gamesList, isLoaded, loadFailed } = useSiteGames({ publicOnly: true, initialCatalog });
+  // Início das jornadas: primeiro registro de cada jogo na aba Atividade (consulta única, só leitura).
+  const [firstActivityDates, setFirstActivityDates] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    void supabase
+      .from("journey_entries")
+      .select("gameSlug,gameTitle,date")
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        setFirstActivityDates(buildFirstActivityDates(data));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [featuredVideo, setFeaturedVideo] = useState<YoutubeItem | null>(null);
   const [recentVideos, setRecentVideos] = useState<YoutubeItem[]>([]);
   const [isLive, setIsLive] = useState(false);
@@ -1260,28 +1328,28 @@ export default function LandingHome({
         {/* No celular o texto ocupa a largura toda e passa sobre a lua: véu leve para manter a leitura. */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[#050609]/35 md:hidden" />
 
-        <div className="relative min-h-[296px] px-4 pb-5 pt-6 sm:px-6 sm:pb-5 sm:pt-6 md:min-h-[330px] md:px-8 md:pt-8">
+        <div className="relative min-h-[296px] px-4 pb-5 pt-6 max-sm:min-h-0 max-sm:pb-4 max-sm:pt-4 sm:px-6 sm:pb-5 sm:pt-6 md:min-h-[330px] md:px-8 md:pt-8">
           <div className="max-w-[600px]">
             <p className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.22em] text-red-500 sm:text-[10px]">
               <span className="text-[10px] leading-none">✣</span>
               Minha jornada, minhas conquistas
             </p>
-            <h1 id="home-journey-title" className="mt-2 text-[30px] font-black uppercase leading-none tracking-tight text-white sm:text-[36px] md:text-[38px]">
+            <h1 id="home-journey-title" className="mt-2 text-[30px] font-black uppercase leading-none tracking-tight text-white max-sm:mt-1.5 max-sm:!text-[30px] sm:text-[36px] md:text-[38px]">
               Cada desafio conta.
             </h1>
-            <p className="mt-3 max-w-[460px] text-[12px] font-medium leading-[1.5] text-white/72 sm:text-[13px]">
+            <p className="mt-3 max-w-[460px] text-[12px] font-medium leading-[1.5] text-white/72 max-sm:mt-2 max-sm:leading-[1.4] sm:text-[13px]">
               Cada jogo tem uma história. Aqui registro minhas jornadas, celebro minhas vitórias e busco a maestria, uma conquista de cada vez.
             </p>
             <Link
               href="/biblioteca"
               aria-label="Explorar os jogos do Rumo à Conquista"
-              className="mt-5 inline-flex min-h-9 items-center gap-2 rounded-md border border-red-400/50 bg-[#FB2C36] px-4 py-1.5 text-[13px] font-bold tracking-[0.01em] text-white shadow-[0_5px_20px_rgba(251,44,54,0.16)] transition hover:border-red-300 hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06070a] sm:px-4"
+              className="mt-5 inline-flex min-h-9 items-center gap-2 rounded-md border border-red-400/50 bg-[#FB2C36] px-4 py-1.5 text-[13px] font-bold max-sm:mt-3 max-sm:gap-1.5 max-sm:px-3.5 max-sm:text-[12px] tracking-[0.01em] text-white shadow-[0_5px_20px_rgba(251,44,54,0.16)] transition hover:border-red-300 hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06070a] sm:px-4"
             >
               Explorar jogos <span aria-hidden="true">→</span>
             </Link>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-4 md:absolute md:bottom-6 md:left-8 md:right-8 md:mt-0 md:grid-cols-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.12fr)_minmax(0,1fr)] md:gap-x-0 md:gap-y-0">
+          <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-4 max-sm:mt-4 max-sm:gap-y-3 md:absolute md:bottom-6 md:left-8 md:right-8 md:mt-0 md:grid-cols-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.12fr)_minmax(0,1fr)] md:gap-x-0 md:gap-y-0">
             <Stat symbol="library" value={hasGameData ? summary.games.toLocaleString("pt-BR") : "—"} label="Jogos registrados" />
             <Stat symbol="check" value={hasGameData ? summary.completed.toLocaleString("pt-BR") : "—"} label="Jogos concluídos" divided />
             <Stat symbol="trophy" value={hasGameData ? summary.unlocked.toLocaleString("pt-BR") : "—"} label="Conquistas desbloqueadas" divided />
@@ -1603,7 +1671,7 @@ export default function LandingHome({
             </h2>
             <p className="mt-1 text-[11px] text-white/60 sm:text-xs">Conquistas já desbloqueadas nas suas jornadas recentes.</p>
           </div>
-          <Link href="/biblioteca" className="shrink-0 text-[11px] font-bold text-[#FB2C36] transition hover:text-white sm:text-xs">Ver todos <span aria-hidden="true">→</span></Link>
+          <Link href="/biblioteca" className="shrink-0 text-[11px] font-bold text-[#FB2C36] transition hover:text-white sm:text-xs max-lg:-my-3 max-lg:py-3">Ver todos <span aria-hidden="true">→</span></Link>
         </div>
 
         {recentGames.length ? (
@@ -1613,7 +1681,7 @@ export default function LandingHome({
               const completed = getGameStatus(game) === "completed";
               const progress = completed ? 100 : Math.max(0, Math.min(100, Number(game.progress) || 0));
               const emblem = homeImageSrc(getGameEmblemImage(game) || "/images/games/emblem.png");
-              const date = getRecentGameDate(game);
+              const date = getRecentGameDate(game, firstActivityDates);
               const rating = getRecentGameRating(game);
               const platform = readText(game.platform, "").trim() || "Steam";
               const playedTime = readText(game.hours, "0h");
@@ -1625,6 +1693,8 @@ export default function LandingHome({
                 ? "bg-emerald-400 shadow-[0_0_14px_rgba(16,185,129,0.55)]"
                 : "bg-red-500 shadow-[0_0_14px_rgba(239,68,68,0.45)]";
               const achievementPreviews = getRecentAchievementPreviews(game);
+              // No celular as datas ganham faixa própria: início (quando registrado) e término (data da Maestria) rotulados.
+              const { start: dateStart, end: dateEnd, other: dateOther } = getRecentGameDates(game, firstActivityDates);
 
               return (
                 <Link
@@ -1632,8 +1702,8 @@ export default function LandingHome({
                   href={"/games/" + game.slug}
                   className="group/recent-row block border-b border-white/[0.07] px-3 py-[18px] transition hover:bg-white/[0.025] last:border-b-0"
                 >
-                  <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3 sm:grid-cols-[103px_minmax(0,1fr)_108px] sm:gap-4 lg:grid-cols-[112px_minmax(0,1fr)_108px]">
-                    <div className="h-[93px] w-[72px] shrink-0 overflow-hidden rounded-sm border border-white/15 bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.02)] sm:h-[132px] sm:w-[103px] lg:h-[144px] lg:w-[112px]">
+                  <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3 max-sm:items-start max-sm:gap-y-0 sm:grid-cols-[103px_minmax(0,1fr)_108px] sm:gap-4 lg:grid-cols-[112px_minmax(0,1fr)_108px]">
+                    <div className="h-[93px] w-[72px] shrink-0 overflow-hidden rounded-sm border border-white/15 bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.02)] max-sm:row-span-2 sm:h-[132px] sm:w-[103px] lg:h-[144px] lg:w-[112px]">
                       <img
                         src={homeImageSrc(game.cardImage || game.image || "")}
                         alt={game.title + " — capa"}
@@ -1642,14 +1712,25 @@ export default function LandingHome({
                       />
                     </div>
 
-                    <div className="min-w-0 pt-0.5">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden sm:flex-nowrap">
+                    {/* No celular este bloco se desfaz (contents): título e informações ficam ao lado da capa,
+                        e datas, progresso e miniaturas ocupam a largura toda abaixo dela. */}
+                    <div className="min-w-0 pt-0.5 max-sm:contents">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 overflow-hidden max-sm:col-start-2 max-sm:self-end sm:flex-nowrap sm:gap-x-2 sm:gap-y-1">
                         <h3
-                          className="min-w-0 basis-full line-clamp-2 break-words text-[16px] leading-tight sm:truncate sm:leading-normal sm:max-w-[72%] sm:shrink sm:basis-auto font-black tracking-tight text-white sm:text-[19px]"
+                          className={"min-w-0 basis-full line-clamp-2 break-words text-[16px] leading-tight sm:truncate sm:leading-normal sm:max-w-[72%] sm:shrink sm:basis-auto font-black tracking-tight text-white sm:text-[19px]" + (completed ? " max-sm:flex-1 max-sm:basis-[calc(100%-2rem)]" : "")}
                           title={game.title}
                         >
                           {game.title}
                         </h3>
+                        {completed ? (
+                          // Celular: jogo concluído indicado só por um check circular verde no canto do título.
+                          <span role="img" aria-label="Finalizado" title="Finalizado" className="shrink-0 self-start text-emerald-400 sm:hidden">
+                            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <circle cx="12" cy="12" r="9.25" />
+                              <path d="m8 12.3 2.7 2.7L16 9.7" />
+                            </svg>
+                          </span>
+                        ) : null}
                         {completed && rating > 0 ? (
                           <StarRating
                             rating={rating}
@@ -1657,15 +1738,15 @@ export default function LandingHome({
                             className="h-[14px] !text-[12px] !tracking-[-0.04em]"
                           />
                         ) : null}
-                        <span className={"shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] " + statusClass}>
+                        <span className={"shrink-0 rounded-full border px-2 py-0.5 max-sm:ml-auto text-[10px] font-black uppercase tracking-[0.08em] " + (completed ? "max-sm:hidden " : "") + statusClass}>
                           {statusLabel}
                         </span>
                       </div>
 
-                      <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-medium text-white/65">
+                      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] max-sm:col-start-2 max-sm:self-start sm:mt-2.5 sm:gap-x-2.5 sm:gap-y-1 font-medium text-white/65">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                           <PlatformIcon platform={platform} className="h-[18px] w-[18px] text-white/65" />
-                          {platform}
+                          <span className="max-sm:sr-only">{platform}</span>
                         </span>
                         <span className="hidden h-4 w-px bg-white/15 sm:block" />
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -1680,7 +1761,7 @@ export default function LandingHome({
                         {date ? (
                           <>
                             <span className="hidden h-4 w-px bg-white/15 sm:block" />
-                            <span className="inline-flex max-w-full items-center gap-1.5 sm:whitespace-nowrap">
+                            <span className="inline-flex max-w-full items-center gap-1.5 max-sm:hidden sm:whitespace-nowrap">
                               <RecentMetadataIcon type="calendar" className="h-4 w-4 shrink-0 text-violet-400" />
                               <span className="min-w-0">{date}</span>
                             </span>
@@ -1688,7 +1769,33 @@ export default function LandingHome({
                         ) : null}
                       </div>
 
-                      <div className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)_40px] items-center gap-x-2.5 gap-y-0">
+                      {date ? (
+                        <div className="col-span-2 mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-white/[0.07] pt-2.5 text-[12px] font-medium text-white/75 sm:hidden">
+                          {dateEnd ? (
+                            <>
+                              {dateStart ? (
+                                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                  <RecentMetadataIcon type="calendar" className="h-4 w-4 shrink-0 text-violet-400" />
+                                  <span className="text-white/45">Início</span>
+                                  {dateStart}
+                                </span>
+                              ) : null}
+                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                <RecentMetadataIcon type="calendar" className="h-4 w-4 shrink-0 text-emerald-400" />
+                                <span className="text-white/45">Término</span>
+                                {dateEnd}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                              <RecentMetadataIcon type="calendar" className="h-4 w-4 shrink-0 text-violet-400" />
+                              {dateOther}
+                            </span>
+                          )}
+                        </div>
+                      ) : null}
+
+                      <div className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)_40px] items-center gap-x-2.5 gap-y-0 max-sm:col-span-2">
                         <div className="h-[5px] min-w-0 overflow-hidden rounded-full bg-white/[0.07]">
                           <div className={"h-full rounded-full transition-all duration-500 " + progressClass} style={{ width: progress + "%" }} />
                         </div>
@@ -1807,7 +1914,7 @@ export default function LandingHome({
           <section className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#07090d]/95" aria-labelledby="next-mastery-title">
             <div className="flex items-center justify-between gap-3 border-b border-white/[0.09] px-3.5 py-3">
               <h2 id="next-mastery-title" className="flex items-center gap-2 text-xs font-black uppercase tracking-wide text-white sm:text-sm"><span aria-hidden="true" className="h-4 w-1 rounded-full bg-[#FB2C36]" /> Próxima Maestria</h2>
-              <Link href="/backlog" className="shrink-0 text-[11px] font-bold text-white/55 transition hover:text-white">Fila →</Link>
+              <Link href="/backlog" className="shrink-0 text-[11px] font-bold text-white/55 transition hover:text-white max-lg:-my-3 max-lg:py-3">Fila →</Link>
             </div>
             {nextMastery ? (
               <>
@@ -1822,7 +1929,7 @@ export default function LandingHome({
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.10]"><div className="h-full rounded-full bg-amber-400" style={{ width: nextProgress + "%" }} /></div>
                       <span className="text-[11px] font-black text-white">{nextProgress}%</span>
                     </div>
-                    <Link href={"/games/" + nextMastery.slug} className="mt-3 inline-flex text-[11px] font-bold text-[#FB2C36] transition hover:text-white">Ver detalhes <span className="ml-1">→</span></Link>
+                    <Link href={"/games/" + nextMastery.slug} className="mt-3 inline-flex text-[11px] font-bold text-[#FB2C36] transition hover:text-white max-lg:-mb-3 max-lg:mt-0 max-lg:py-3">Ver detalhes <span className="ml-1">→</span></Link>
                   </div>
                 </div>
               </>
@@ -1846,7 +1953,7 @@ export default function LandingHome({
           <section className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#07090d]/95" aria-labelledby="recent-content-title">
             <div className="flex items-center justify-between gap-3 border-b border-white/[0.09] px-3.5 py-3">
               <h2 id="recent-content-title" className="flex items-center gap-2 text-xs font-black uppercase tracking-wide text-white sm:text-sm"><span aria-hidden="true" className="h-4 w-1 rounded-full bg-[#FB2C36]" /> Conteúdo recente</h2>
-              <Link href="/conteudo" className="shrink-0 text-[11px] font-bold text-[#FB2C36] transition hover:text-white">Ver todos →</Link>
+              <Link href="/conteudo" className="shrink-0 text-[11px] font-bold text-[#FB2C36] transition hover:text-white max-lg:-my-3 max-lg:py-3">Ver todos →</Link>
             </div>
             {sidebarRecentVideos.length ? (
               <div className="p-3">
@@ -1857,12 +1964,11 @@ export default function LandingHome({
                         <img src={video.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" />
                       ) : null}
                       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-80" />
-                      <span className="absolute right-2 top-2 rounded-sm bg-black/75 px-1.5 py-0.5 text-[7px] font-bold uppercase tracking-[0.06em] text-white/75">Vídeo</span>
+                      <span className="absolute right-2 top-2 rounded-sm bg-black/75 px-1.5 py-0.5 text-[7px] font-bold uppercase tracking-[0.06em] text-white/75 max-lg:text-[10px]">Vídeo</span>
                       <span className="absolute bottom-2 left-2 flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-[#FB2C36] text-xs text-white shadow-lg transition group-hover:scale-105">▶</span>
                     </div>
                     <h3 className="mt-2.5 line-clamp-2 text-[12px] font-bold leading-snug text-white/95 transition group-hover:text-white">{video.title}</h3>
-                    <div className="mt-2 flex min-w-0 items-center gap-1.5 text-[10px] text-white/60">
-                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[#FB2C36] text-[8px] text-white">▶</span>
+                    <div className="mt-2 flex min-h-4 min-w-0 items-center gap-1.5 text-[10px] text-white/60">
                       <span className="font-semibold text-white/65">YouTube</span>
                       <span aria-hidden="true" className="text-white/25">·</span>
                       <span className="truncate">{formatPublishedDate(video.publishedAt) || "Canal Rabiisco"}</span>
