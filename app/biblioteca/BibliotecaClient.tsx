@@ -1300,7 +1300,7 @@ function GameGridCard({
           </div>
         )}
 
-        <span className={`absolute bottom-2 left-2 rounded-md border border-transparent px-1.5 py-0.5 text-[7.5px] font-bold uppercase tracking-[0.03em] backdrop-blur-sm ${statusClass}`}>
+        <span className={`absolute bottom-2 left-2 rounded-md border border-transparent px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.03em] backdrop-blur-sm ${statusClass}`}>
           {statusLabel}
         </span>
 
