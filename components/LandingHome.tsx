@@ -399,8 +399,8 @@ function Stat({ symbol, value, label, divided = false }: { symbol: string; value
         <StatIcon symbol={symbol} />
       </span>
       <div className="min-w-0">
-        {/* Celular: unidade do tempo de jogo em maiúscula ("113 H"). */}
-        <p className={`rac-stat-value truncate text-[18px] font-black leading-none tracking-tight text-white ${symbol === "clock" ? "max-sm:uppercase" : ""}`}>{value}</p>
+        {/* Unidade do tempo de jogo em maiúscula ("113 H"), no celular e no desktop. */}
+        <p className={`rac-stat-value truncate text-[18px] font-black leading-none tracking-tight text-white ${symbol === "clock" ? "uppercase" : ""}`}>{value}</p>
         <p className={`mt-1 !text-[12px] font-medium leading-[1.25] text-white/55 ${label === "Conquistas desbloqueadas" ? "2xl:whitespace-nowrap" : ""}`}>{label}</p>
       </div>
     </div>
