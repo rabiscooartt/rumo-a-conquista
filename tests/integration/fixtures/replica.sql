@@ -5,7 +5,9 @@ create table public.achievements (
   description text not null default '', trophy text not null default '', rank text not null default 'Bronze',
   image text not null default '', sort_order integer not null default 0, is_custom boolean not null default false,
   is_hidden boolean not null default false, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
-  source text, external_id text, official_image text
+  source text, external_id text, official_image text,
+  -- Parte D (20261129_add_achievement_online_secret_game_version), aplicada em Production em 30/11/2026.
+  is_online boolean not null default false, is_secret boolean not null default false
 );
 create table public.achievement_progress (
   id uuid primary key default gen_random_uuid(), achievement_id uuid not null references public.achievements(id) on delete cascade,
@@ -19,7 +21,10 @@ create table public.games (
   final_badge jsonb, emblem jsonb, trophies jsonb, is_hidden boolean not null default false, is_deleted boolean not null default false,
   created_at timestamptz not null default now(), updated_at timestamptz not null default now(), review jsonb,
   started_at timestamptz, completed_at timestamptz, review_created_at timestamptz, review_updated_at timestamptz,
-  manual_total_played_minutes integer, genres text[], platform text
+  manual_total_played_minutes integer, genres text[], platform text,
+  -- Parte D (20261129_add_achievement_online_secret_game_version), aplicada em Production em 30/11/2026.
+  achievement_version text not null default 'official'
+    constraint games_achievement_version_check check (achievement_version in ('official', 'unofficial'))
 );
 create table public.journey_history_events (
   id uuid primary key default gen_random_uuid(), owner_key text not null, event_type text not null, event_date date not null,
