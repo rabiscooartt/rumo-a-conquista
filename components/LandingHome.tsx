@@ -8,6 +8,7 @@ import PlatformIcon from "@/components/PlatformIcon";
 import StarRating from "@/components/StarRating";
 import { type HomeGamesCatalog, type SiteGame, useSiteGames } from "@/lib/useSiteGames";
 import { games as baseGames } from "@/data/games";
+import { supabase } from "@/lib/supabase";
 import { fallbackToOriginal, homeImageSrc, lightImageCandidates } from "@/lib/homeImages";
 
 type HomeGame = SiteGame & {
@@ -394,11 +395,12 @@ function StatIcon({ symbol }: { symbol: string }) {
 function Stat({ symbol, value, label, divided = false }: { symbol: string; value: string | number; label: string; divided?: boolean }) {
   return (
     <div className={`flex min-w-0 items-stretch gap-2 ${divided ? "md:border-l md:border-white/10 md:pl-3" : "md:pr-4"}`}>
-      <span className="flex min-h-[38px] w-9 shrink-0 self-stretch items-center justify-center rounded-[6px] bg-red-600/15 text-red-500">
+      <span className="flex min-h-[38px] w-7 shrink-0 self-stretch items-center justify-start text-red-500">
         <StatIcon symbol={symbol} />
       </span>
       <div className="min-w-0">
-        <p className="truncate text-[18px] font-black leading-none tracking-tight text-white">{value}</p>
+        {/* Unidade do tempo de jogo em maiúscula ("113 H"), no celular e no desktop. */}
+        <p className={`rac-stat-value truncate text-[18px] font-black leading-none tracking-tight text-white ${symbol === "clock" ? "uppercase" : ""}`}>{value}</p>
         <p className={`mt-1 !text-[12px] font-medium leading-[1.25] text-white/55 ${label === "Conquistas desbloqueadas" ? "2xl:whitespace-nowrap" : ""}`}>{label}</p>
       </div>
     </div>
@@ -484,8 +486,8 @@ function getCurrentGameTheme(game: HomeGame | null): CurrentGameTheme {
   return {
     accent,
     rgb,
-    border: "rgba(" + rgb + ", 0.46)",
-    glow: "rgba(" + rgb + ", 0.145)",
+    border: "rgba(" + rgb + ", 0.26)",
+    glow: "rgba(" + rgb + ", 0.07)",
     soft: "rgba(" + rgb + ", 0.095)",
   };
 }
@@ -503,8 +505,9 @@ function AchievementPreviewLink({
 }) {
   // Cópia WebP leve primeiro; o original só é baixado se a cópia falhar.
   const individualImages = lightImageCandidates(getIndividualAchievementImages(achievement));
-  const fallbackImage = getAchievementFallbackImage(achievement);
-  const imageSources = Array.from(new Set([...individualImages, fallbackImage]));
+  // Troféu padrão também em cópia leve (o original fica como reserva).
+  const fallbackImages = lightImageCandidates([getAchievementFallbackImage(achievement)]);
+  const imageSources = Array.from(new Set([...individualImages, ...fallbackImages]));
   const [sourceIndex, setSourceIndex] = useState(0);
   const [imageFailed, setImageFailed] = useState(false);
 
@@ -717,16 +720,67 @@ function getRecentGameRating(game: HomeGame) {
     : 0;
 }
 
-function getRecentGameDate(game: HomeGame) {
-  const title = normalizeKey(game.title);
-  if (title === "crisoltheaterofidols") return "27/03/2026 → 06/04/2026";
-  if (title === "hogwartslegacy") return "25/01/2026 → 10/02/2026";
+// Reserva manual para jogos anteriores à aba Atividade (sem registros lá). O início real vem do primeiro
+// registro do jogo na Atividade; o término de reserva só vale se o registro da Maestria não carregar.
+const RECENT_GAME_KNOWN_DATES: Record<string, { start: string; end?: string }> = {
+  crisoltheaterofidols: { start: "27/03/2026", end: "06/04/2026" },
+  hogwartslegacy: { start: "25/01/2026", end: "10/02/2026" },
+};
+
+/** "AAAA-MM-DD" (ou ISO) para "DD/MM/AAAA", sem conversão de fuso. */
+function formatIsoDay(value: string) {
+  const isoDate = value.trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return isoDate ? `${isoDate[3]}/${isoDate[2]}/${isoDate[1]}` : "";
+}
+
+/** Primeiro registro de cada jogo na aba Atividade (journey_entries), por slug e por título normalizado. */
+function buildFirstActivityDates(rows: Array<{ gameSlug?: unknown; gameTitle?: unknown; date?: unknown }>) {
+  const firstDates: Record<string, string> = {};
+  for (const row of rows) {
+    const day = formatIsoDay(readText(row.date, ""));
+    if (!day) continue;
+    const sortable = day.split("/").reverse().join("");
+    for (const key of [readText(row.gameSlug, "").trim(), normalizeKey(readText(row.gameTitle, ""))]) {
+      if (!key) continue;
+      const current = firstDates[key];
+      if (!current || sortable < current.split("/").reverse().join("")) firstDates[key] = day;
+    }
+  }
+  return firstDates;
+}
+
+/**
+ * Data de término = data em que a Maestria foi conquistada. Ela vem do registro da Maestria Final
+ * (firstJourney.achievementMeta["<slug>-final-mastery"].date), gravado pelo admin junto com a conquista;
+ * sem esse registro não há término.
+ */
+function getFinalMasteryDate(game: HomeGame) {
+  const raw = readText(game.firstJourney?.achievementMeta?.[game.slug + "-final-mastery"]?.date, "").trim();
+  return formatIsoDay(raw) || (/^\d{2}\/\d{2}\/\d{4}$/.test(raw) ? raw : "");
+}
+
+/**
+ * Início = primeiro registro do jogo na aba Atividade; término = data da Maestria.
+ * firstActivityDates vem de buildFirstActivityDates (vazio enquanto a consulta não termina).
+ */
+function getRecentGameDates(game: HomeGame, firstActivityDates: Record<string, string> = {}) {
+  const known = RECENT_GAME_KNOWN_DATES[normalizeKey(game.title)];
+  const start = firstActivityDates[game.slug] || firstActivityDates[normalizeKey(game.title)] || known?.start || "";
+  const end = getFinalMasteryDate(game) || known?.end || "";
+  if (end) return { start, end, other: "" };
 
   const raw = readText(game.updatedAt, "") || readText(game.createdAt, "");
-  if (!raw) return "";
-  const date = new Date(raw);
-  if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleDateString("pt-BR", { timeZone: HOME_TIME_ZONE });
+  const date = raw ? new Date(raw) : null;
+  const other = date && !Number.isNaN(date.getTime())
+    ? date.toLocaleDateString("pt-BR", { timeZone: HOME_TIME_ZONE })
+    : "";
+  return { start, end: "", other };
+}
+
+function getRecentGameDate(game: HomeGame, firstActivityDates: Record<string, string> = {}) {
+  const { start, end, other } = getRecentGameDates(game, firstActivityDates);
+  if (end) return start ? `${start} → ${end}` : end;
+  return other;
 }
 
 function parseRecentGameTimestamp(value: unknown) {
@@ -844,6 +898,21 @@ export default function LandingHome({
   initialAvatar: InitialAvatar | null;
 }) {
   const { gamesList, isLoaded, loadFailed } = useSiteGames({ publicOnly: true, initialCatalog });
+  // Início das jornadas: primeiro registro de cada jogo na aba Atividade (consulta única, só leitura).
+  const [firstActivityDates, setFirstActivityDates] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let active = true;
+    void supabase
+      .from("journey_entries")
+      .select("gameSlug,gameTitle,date")
+      .then(({ data, error }) => {
+        if (!active || error || !data) return;
+        setFirstActivityDates(buildFirstActivityDates(data));
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const [featuredVideo, setFeaturedVideo] = useState<YoutubeItem | null>(null);
   const [recentVideos, setRecentVideos] = useState<YoutubeItem[]>([]);
   const [isLive, setIsLive] = useState(false);
@@ -1077,16 +1146,20 @@ export default function LandingHome({
     if (!rail || showFirstJourneyPlaceholder || typeof ResizeObserver === "undefined") return;
 
     const updateCapacity = () => {
-      const width = rail.getBoundingClientRect().width;
+      // Largura útil da trilha (sem o espaçamento interno) e o espaço real entre as miniaturas.
+      const style = window.getComputedStyle(rail);
+      const width = rail.clientWidth - (parseFloat(style.paddingLeft) || 0) - (parseFloat(style.paddingRight) || 0);
       if (width <= 0) return;
 
       const tileSize = window.innerWidth >= 1024 ? 48 : window.innerWidth >= 640 ? 44 : 40;
-      const gap = 8;
+      const moreTileSize = window.innerWidth >= 1024 ? 54 : window.innerWidth >= 640 ? 50 : 48;
+      const gap = parseFloat(style.columnGap) || 8;
       const availableSlots = Math.max(1, Math.floor((width + gap) / (tileSize + gap)));
       const total = loadedCurrentAchievementCandidates.length;
       const needsMoreTile = total > availableSlots;
+      // Com o indicador "+N", reserva a largura real dele antes de contar as miniaturas.
       const visibleCount = needsMoreTile
-        ? Math.max(1, availableSlots - 1)
+        ? Math.max(1, Math.floor((width - moreTileSize) / (tileSize + gap)))
         : Math.min(total, availableSlots);
 
       setCurrentAchievementRailCapacity((current) => current === visibleCount ? current : visibleCount);
@@ -1252,29 +1325,31 @@ export default function LandingHome({
           aria-hidden="true"
           className="pointer-events-none absolute inset-x-0 bottom-0 -z-10 h-28 bg-[linear-gradient(180deg,transparent_0%,rgba(5,6,9,0.55)_48%,rgba(5,6,9,0.96)_100%)]"
         />
+        {/* No celular o texto ocupa a largura toda e passa sobre a lua: véu leve para manter a leitura. */}
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 bg-[#050609]/35 md:hidden" />
 
-        <div className="relative min-h-[296px] px-4 pb-5 pt-6 sm:px-6 sm:pb-5 sm:pt-6 md:min-h-[252px] md:px-6">
-          <div className="max-w-[470px]">
+        <div className="relative min-h-[296px] px-4 pb-5 pt-6 max-sm:min-h-0 max-sm:pb-4 max-sm:pt-4 sm:px-6 sm:pb-5 sm:pt-6 md:min-h-[330px] md:px-8 md:pt-8">
+          <div className="max-w-[600px]">
             <p className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.22em] text-red-500 sm:text-[10px]">
               <span className="text-[10px] leading-none">✣</span>
               Minha jornada, minhas conquistas
             </p>
-            <h1 id="home-journey-title" className="mt-2 text-[30px] font-black uppercase leading-none tracking-tight text-white sm:text-[36px] md:text-[38px]">
+            <h1 id="home-journey-title" className="mt-2 text-[30px] font-black uppercase leading-none tracking-tight text-white max-sm:mt-1.5 max-sm:!text-[30px] sm:text-[36px] md:text-[38px]">
               Cada desafio conta.
             </h1>
-            <p className="mt-1.5 max-w-[440px] text-[11px] font-medium leading-[1.35] text-white/70 sm:text-xs">
+            <p className="mt-3 max-w-[460px] text-[12px] font-medium leading-[1.5] text-white/72 max-sm:mt-2 max-sm:leading-[1.4] sm:text-[13px]">
               Cada jogo tem uma história. Aqui registro minhas jornadas, celebro minhas vitórias e busco a maestria, uma conquista de cada vez.
             </p>
             <Link
               href="/biblioteca"
               aria-label="Explorar os jogos do Rumo à Conquista"
-              className="mt-3 inline-flex min-h-9 items-center gap-2 rounded-md border border-red-400/50 bg-[#FB2C36] px-4 py-1.5 text-[13px] font-bold tracking-[0.01em] text-white shadow-[0_5px_20px_rgba(251,44,54,0.16)] transition hover:border-red-300 hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06070a] sm:px-4"
+              className="mt-5 inline-flex min-h-9 items-center gap-2 rounded-md border border-red-400/50 bg-[#FB2C36] px-4 py-1.5 text-[13px] font-bold max-sm:mt-3 max-sm:gap-1.5 max-sm:px-3.5 max-sm:text-[12px] tracking-[0.01em] text-white shadow-[0_5px_20px_rgba(251,44,54,0.16)] transition hover:border-red-300 hover:bg-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#06070a] sm:px-4"
             >
               Explorar jogos <span aria-hidden="true">→</span>
             </Link>
           </div>
 
-          <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-4 md:absolute md:bottom-5 md:left-6 md:right-6 md:mt-0 md:grid-cols-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.12fr)_minmax(0,1fr)] md:gap-x-0 md:gap-y-0">
+          <div className="mt-5 grid grid-cols-2 gap-x-3 gap-y-4 max-sm:mt-4 max-sm:gap-y-3 md:absolute md:bottom-6 md:left-8 md:right-8 md:mt-0 md:grid-cols-4 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.12fr)_minmax(0,1fr)] md:gap-x-0 md:gap-y-0">
             <Stat symbol="library" value={hasGameData ? summary.games.toLocaleString("pt-BR") : "—"} label="Jogos registrados" />
             <Stat symbol="check" value={hasGameData ? summary.completed.toLocaleString("pt-BR") : "—"} label="Jogos concluídos" divided />
             <Stat symbol="trophy" value={hasGameData ? summary.unlocked.toLocaleString("pt-BR") : "—"} label="Conquistas desbloqueadas" divided />
@@ -1286,7 +1361,7 @@ export default function LandingHome({
       {/* Jogo atual: estrutura horizontal temática inspirada na referência */}
       <section
         className="relative isolate overflow-hidden rounded-2xl border bg-[#06090e] shadow-[0_12px_34px_rgba(0,0,0,0.30)]"
-        style={{ borderColor: currentGameTheme.border, boxShadow: "0 0 22px " + currentGameTheme.glow + ", 0 12px 34px rgba(0,0,0,0.30)" }}
+        style={{ borderColor: currentGameTheme.border, boxShadow: "0 12px 34px rgba(0,0,0,0.30)" }}
         aria-labelledby="current-game-title"
       >
         {currentGame ? (
@@ -1298,7 +1373,7 @@ export default function LandingHome({
                 alt=""
                 loading="eager"
                 decoding="async"
-                className="h-full w-full scale-[1.08] object-cover object-[72%_45%] opacity-65 blur-[3px] saturate-[1.45] contrast-110 brightness-[0.72]"
+                className="h-full w-full scale-[1.08] object-cover object-[72%_45%] opacity-40 blur-[3px] saturate-[1.05] contrast-110 brightness-[0.62]"
                 onError={(event) => {
                   const fallback = currentGame.cardImage;
                   if (fallback && fallback !== currentGame.image && event.currentTarget.dataset.fallbackApplied !== "true") {
@@ -1311,7 +1386,7 @@ export default function LandingHome({
               />
               <div className="absolute inset-0 bg-gradient-to-r from-[#05070b]/90 via-[#05070b]/64 to-[#05070b]/36" />
               <div className="absolute inset-0 bg-gradient-to-t from-[#05070b]/80 via-[#05070b]/28 to-[#05070b]/36" />
-              <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 82% 38%, rgba(" + currentGameTheme.rgb + ", 0.25), transparent 58%)" }} />
+              <div className="absolute inset-0" style={{ background: "radial-gradient(ellipse at 82% 38%, rgba(" + currentGameTheme.rgb + ", 0.12), transparent 58%)" }} />
             </div>
 
             <div className="relative z-10">
@@ -1320,7 +1395,7 @@ export default function LandingHome({
                   <span
                     aria-hidden="true"
                     className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border bg-black/20"
-                    style={{ color: currentGameTheme.accent, borderColor: currentGameTheme.border, boxShadow: "0 0 15px " + currentGameTheme.glow }}
+                    style={{ color: currentGameTheme.accent, borderColor: currentGameTheme.border }}
                   >
                     <svg viewBox="0 0 32 32" className="h-7 w-7" fill="currentColor" aria-hidden="true">
                       <path d="M4 10.5 9.2 14l6.8-8 6.8 8 5.2-3.5-2.2 13H6.2L4 10.5Z" />
@@ -1346,11 +1421,13 @@ export default function LandingHome({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 items-center gap-3 px-3 py-3 sm:grid-cols-[minmax(230px,1fr)_minmax(0,1fr)] sm:gap-4 sm:px-4 sm:py-4 lg:grid-cols-[minmax(242px,1.1fr)_minmax(300px,1.3fr)_minmax(180px,0.85fr)] lg:gap-4 lg:px-5">
+              {/* Duas colunas: a capa ocupa a altura do card; a coluna de informações sempre termina no bloco de status
+                  (progresso ou Jornada de Estreia), então não sobra coluna vazia em nenhum estado do jogo. */}
+              <div className="grid grid-cols-1 items-stretch gap-4 px-3 py-3 sm:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] sm:gap-5 sm:px-4 sm:py-4 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1fr)] lg:gap-6 lg:px-5 lg:py-5">
                 <Link
                   href={"/games/" + currentGame.slug}
                   aria-label={"Abrir jogo: " + currentGame.title}
-                  className="group relative block aspect-[2.25/1] w-full self-center overflow-hidden rounded-xl border border-white/[0.16] bg-black/50 shadow-[0_8px_26px_rgba(0,0,0,0.38)] transition"
+                  className="group relative block aspect-[16/9] w-full overflow-hidden rounded-xl border border-white/[0.16] bg-black/50 shadow-[0_8px_26px_rgba(0,0,0,0.38)] transition sm:aspect-auto sm:h-full sm:min-h-[210px] lg:aspect-[16/9] lg:min-h-0"
                   style={{ borderColor: "rgba(" + currentGameTheme.rgb + ", 0.35)" }}
                 >
                   <img
@@ -1370,19 +1447,22 @@ export default function LandingHome({
                   <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-white/[0.02]" />
                 </Link>
 
-                <div className="flex min-w-0 flex-col justify-center gap-2.5 sm:gap-3">
-                  <div className="min-w-0">
-                    <h3 className="text-lg font-black leading-tight tracking-[-0.03em] text-white sm:text-xl lg:text-[19px] xl:whitespace-nowrap xl:text-[20px]">{currentGame.title}</h3>
-                    <p className="mt-1 text-[11px] leading-snug text-white/65 sm:text-xs">{currentGame.subtitle || "Sua jornada em andamento"}</p>
+                {/* Desktop (lg): título e gêneros com divisória; plataforma | data | tempo; painel de progresso até a base da capa. */}
+                <div className="flex min-w-0 flex-col justify-between gap-4 sm:py-1 lg:justify-start lg:gap-3.5 lg:py-0.5">
+                  <div className="min-w-0 lg:border-b lg:border-white/10 lg:pb-3.5">
+                    <h3 className="font-[family-name:var(--font-display)] text-[26px] font-bold leading-[1.02] tracking-[0.005em] text-white sm:text-[28px] lg:text-[clamp(21px,1.42vw,28px)] lg:leading-[1.05]">{currentGame.title}</h3>
+                    <p className="mt-1.5 text-xs leading-snug text-white/65 lg:mt-1 lg:text-white/70">{currentGame.subtitle || "Sua jornada em andamento"}</p>
                   </div>
-                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-bold text-white/85 sm:gap-x-4 sm:text-xs">
+                  <div className="flex min-w-0 flex-col gap-3 lg:flex-1 lg:gap-3.5">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[11px] font-bold text-white/85 sm:gap-x-4 sm:text-xs lg:!text-[clamp(12px,0.78vw,15px)]">
                     {currentGame.platform ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap">
+                      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap lg:order-1 lg:rounded-full lg:border lg:border-white/15 lg:bg-white/[0.03] lg:py-1 lg:pl-1.5 lg:pr-3">
                         <PlatformIcon platform={currentGame.platform} className="h-[19px] w-[19px]" />
                         {currentGame.platform}
                       </span>
                     ) : null}
-                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-white/70">
+                    <span aria-hidden="true" className="hidden h-5 w-px bg-white/15 lg:order-2 lg:block" />
+                    <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-white/70 lg:order-5 lg:text-white/85">
                       <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                         <circle cx="12" cy="12" r="8.5" />
                         <path d="M12 7.5v5l3 2" />
@@ -1390,27 +1470,101 @@ export default function LandingHome({
                       {hasUsefulTimeValue(currentGame.hours) ? readText(currentGame.hours, "") : "-"}
                     </span>
                     {getGameTimestamp(currentGame) ? (
-                      <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-white/55">
-                        <span aria-hidden="true" className="h-3.5 w-px bg-white/25" />
-                        {formatShortDate(getGameTimestamp(currentGame))}
-                      </span>
+                      <>
+                        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-white/55 lg:order-3 lg:text-white/85">
+                          <span aria-hidden="true" className="h-3.5 w-px bg-white/25 lg:hidden" />
+                          <svg aria-hidden="true" viewBox="0 0 24 24" className="hidden h-4 w-4 lg:block" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                            <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
+                            <path d="M16 3v4M8 3v4M3.5 10h17M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01" />
+                          </svg>
+                          {formatShortDate(getGameTimestamp(currentGame))}
+                        </span>
+                        <span aria-hidden="true" className="hidden h-5 w-px bg-white/15 lg:order-4 lg:block" />
+                      </>
                     ) : null}
                   </div>
                   {showFirstJourneyPlaceholder ? (
-                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-l-2 bg-black/25 px-3 py-2" style={{ borderColor: currentGameTheme.accent }}>
+                    /* Desktop (lg): mesma presença do painel de progresso, ocupando o espaço até a base da capa. */
+                    <div
+                      className="hidden min-h-0 min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-[#060b10]/70 px-5 py-4 backdrop-blur-[14px] lg:flex lg:flex-1"
+                      style={{ borderColor: "rgba(" + currentGameTheme.rgb + ", 0.45)" }}
+                    >
+                      <div className="flex min-w-0 items-center gap-4">
+                        <span aria-hidden="true" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border bg-black/30 2xl:h-12 2xl:w-12" style={{ borderColor: "rgba(" + currentGameTheme.rgb + ", 0.35)", color: currentGameTheme.accent }}>
+                          {/* Conquista em andamento: anel de progresso parcial com uma estrela ao centro. */}
+                          <svg viewBox="0 0 24 24" className="h-[22px] w-[22px] 2xl:h-6 2xl:w-6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round">
+                            <path d="M12 3a9 9 0 1 1-9 9" />
+                            <path d="M3 12a9 9 0 0 1 9-9" opacity="0.3" />
+                            <path d="M12 8.1l1.06 2.74 2.93.16-2.28 1.86.76 2.84L12 14.1l-2.47 1.6.76-2.84L8.01 11l2.93-.16Z" />
+                          </svg>
+                        </span>
+                        <span className="flex min-w-0 items-center gap-2.5 whitespace-nowrap">
+                          <span className="font-[family-name:var(--font-display)] text-[clamp(18px,1.15vw,22px)] font-bold leading-none tracking-[0.01em] text-white">Jornada de Estreia</span>
+                          <span aria-hidden="true" className="text-white/30">·</span>
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-400/[0.07] px-2 py-0.5 text-[9px] font-black uppercase leading-none tracking-[0.08em] text-emerald-300 2xl:text-[10px]">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-400 shadow-[0_0_5px_rgba(52,211,153,0.6)]" />
+                            Em andamento
+                          </span>
+                        </span>
+                      </div>
+                      <div aria-hidden="true" className="h-px w-full bg-white/10" />
+                      <p className="flex items-start gap-2.5 text-[13px] leading-snug text-white/75 2xl:text-[14px]">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="mt-0.5 h-4 w-4 shrink-0 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <rect x="5" y="10.5" width="14" height="10" rx="2" />
+                          <path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" />
+                        </svg>
+                        Conclua esta etapa para revelar as miniaturas das conquistas.
+                      </p>
+                    </div>
+                  ) : null}
+                  {showFirstJourneyPlaceholder ? (
+                    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 border-l-2 bg-black/25 px-3 py-2 lg:hidden" style={{ borderColor: currentGameTheme.accent }}>
                       <span className="text-xs font-bold text-white">Jornada de Estreia</span>
                       <span className="inline-flex items-center gap-1.5 text-[9px] font-black uppercase tracking-[0.06em] text-emerald-300">
                         <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                         Em andamento
                       </span>
-                      <span className="basis-full text-[11px] leading-snug text-white/55 sm:basis-auto">Conclua esta etapa para revelar as miniaturas das conquistas.</span>
+                      <span className="basis-full text-[11px] leading-snug text-white/55">Conclua esta etapa para revelar as miniaturas das conquistas.</span>
                     </div>
                   ) : null}
-                </div>
+
+                {!showFirstJourneyPlaceholder && currentCounts && currentCounts.total > 0 ? (
+                  /* Painel de progresso do desktop, conforme a referência: ocupa o espaço até a base da capa. */
+                  <div
+                    className="hidden min-h-0 min-w-0 flex-col justify-between gap-3 rounded-2xl border bg-[#060b10]/70 px-4 py-3.5 lg:flex lg:flex-1 2xl:px-5 2xl:py-4"
+                    style={{ borderColor: "rgba(" + currentGameTheme.rgb + ", 0.55)" }}
+                    aria-label={"Progresso de " + currentGame.title + ": " + currentCounts.unlocked + " de " + currentCounts.total + " conquistas"}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-8 w-8 shrink-0 2xl:h-9 2xl:w-9" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" style={{ color: currentGameTheme.accent }}>
+                          <path d="M8 4.5h8v4.7a4 4 0 0 1-8 0V4.5Z" />
+                          <path d="M8 6H5.5v2a3 3 0 0 0 3 3M16 6h2.5v2a3 3 0 0 1-3 3M12 13v4M8.5 20h7" />
+                        </svg>
+                        <span className="min-w-0">
+                          <span className="rac-num block text-[clamp(16px,1vw,20px)] leading-none text-white">{currentCounts.unlocked} / {currentCounts.total}</span>
+                          <span className="mt-1 block text-[11px] font-medium text-white/70">Conquistas desbloqueadas</span>
+                        </span>
+                      </div>
+                      <span className="rac-num shrink-0 text-[clamp(20px,1.3vw,26px)] leading-none text-white">{currentProgress}%</span>
+                    </div>
+                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-white/[0.12]" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={currentProgress} aria-label={"Progresso de " + currentGame.title}>
+                      <div className="h-full rounded-full transition-[width] duration-300" style={{ width: currentProgress + "%", backgroundColor: currentGameTheme.accent }} />
+                    </div>
+                    {getGameTimestamp(currentGame) ? (
+                      <p className="inline-flex items-center gap-2 text-[11px] font-medium text-white/65">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 text-white/55" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4" />
+                        </svg>
+                        Atualizado em {formatShortDate(getGameTimestamp(currentGame))}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
 
                 {!showFirstJourneyPlaceholder && currentCounts && currentCounts.total > 0 ? (
                   <div
-                    className="min-w-0 rounded-xl border bg-black/25 px-3 py-3 sm:col-span-2 lg:col-span-1"
+                    className="min-w-0 rounded-xl border bg-black/25 px-3 py-3 lg:hidden"
                     style={{ borderColor: "rgba(" + currentGameTheme.rgb + ", 0.20)", backgroundColor: "rgba(0,0,0,0.24)" }}
                     aria-label={"Progresso de " + currentGame.title + ": " + currentCounts.unlocked + " de " + currentCounts.total + " conquistas"}
                   >
@@ -1432,15 +1586,17 @@ export default function LandingHome({
                     ) : null}
                   </div>
                 ) : null}
+                  </div>
+                </div>
               </div>
 
               {!showFirstJourneyPlaceholder ? (
                 <div
-                  className="mx-3 mb-3 grid grid-cols-1 gap-2.5 rounded-xl border bg-black/35 px-3 py-2.5 sm:mx-4 sm:mb-4 sm:grid-cols-[190px_minmax(0,1fr)_auto] sm:items-center sm:gap-3 sm:px-4 lg:mx-5"
+                  className="mx-3 mb-3 grid grid-cols-1 gap-2.5 rounded-xl border bg-black/35 px-3 py-2.5 sm:mx-4 sm:mb-4 sm:grid-cols-[190px_minmax(0,1fr)_auto] sm:items-center sm:gap-3 sm:px-4 lg:mx-5 lg:mb-5 lg:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-0 lg:rounded-2xl lg:bg-[#060b10]/70 lg:px-4 lg:py-3"
                   style={{ borderColor: "rgba(" + currentGameTheme.rgb + ", 0.38)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.04), 0 0 18px " + currentGameTheme.glow }}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-black/25" style={{ borderColor: "rgba(" + currentGameTheme.rgb + ", 0.35)", color: currentGameTheme.accent }}>
+                    <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border bg-black/25 lg:h-10 lg:w-10" style={{ borderColor: "rgba(" + currentGameTheme.rgb + ", 0.35)", color: currentGameTheme.accent }}>
                       <svg viewBox="0 0 24 24" className="h-[19px] w-[19px]" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
                         <circle cx="12" cy="12" r="8.2" />
                         <circle cx="12" cy="12" r="2.7" />
@@ -1448,13 +1604,13 @@ export default function LandingHome({
                       </svg>
                     </span>
                     <span className="min-w-0">
-                      <span className="block text-[9px] font-black uppercase tracking-[0.09em] text-white sm:text-[10px]">Próximas conquistas</span>
-                      <span className="mt-0.5 block text-[9px] font-semibold text-white/45">{pendingCurrentAchievementList.length} pendentes</span>
+                      <span className="block text-[9px] font-black uppercase tracking-[0.09em] text-white sm:text-[10px] lg:font-[family-name:var(--font-display)] lg:text-[15px] lg:font-bold lg:tracking-[0.03em]">Próximas conquistas</span>
+                      <span className="mt-0.5 block text-[9px] font-semibold text-white/45 lg:text-[11px] lg:font-medium lg:text-white/65">{pendingCurrentAchievementList.length} pendentes</span>
                     </span>
                   </div>
                   <div
                     ref={currentAchievementRailRef}
-                    className="flex min-w-0 items-center gap-2 overflow-hidden py-0.5"
+                    className="flex min-w-0 items-center gap-2 overflow-hidden py-0.5 lg:mx-5 lg:gap-2.5 lg:border-x lg:border-white/10 lg:px-5"
                     aria-label="Miniaturas das próximas conquistas"
                   >
                     {loadedCurrentAchievementCandidates.slice(0, visibleCurrentAchievementCount).map((achievement, index) => (
@@ -1480,7 +1636,7 @@ export default function LandingHome({
                       </Link>
                     ) : null}
                   </div>
-                  <Link href={"/games/" + currentGame.slug} aria-label="Ver todas as conquistas" className="shrink-0 whitespace-nowrap text-right text-[10px] font-black uppercase text-white/75 transition hover:text-white sm:text-left" style={{ color: currentGameTheme.accent }}>
+                  <Link href={"/games/" + currentGame.slug} aria-label="Ver todas as conquistas" className="shrink-0 whitespace-nowrap text-right text-[10px] font-black uppercase text-white/75 transition hover:text-white sm:text-left lg:pr-1 lg:font-[family-name:var(--font-display)] lg:text-[15px] lg:font-bold lg:tracking-[0.04em]" style={{ color: currentGameTheme.accent }}>
                     Ver todas <span aria-hidden="true">→</span>
                   </Link>
                 </div>
@@ -1515,7 +1671,7 @@ export default function LandingHome({
             </h2>
             <p className="mt-1 text-[11px] text-white/60 sm:text-xs">Conquistas já desbloqueadas nas suas jornadas recentes.</p>
           </div>
-          <Link href="/biblioteca" className="shrink-0 text-[11px] font-bold text-[#FB2C36] transition hover:text-white sm:text-xs">Ver todos <span aria-hidden="true">→</span></Link>
+          <Link href="/biblioteca" className="shrink-0 text-[11px] font-bold text-[#FB2C36] transition hover:text-white sm:text-xs max-lg:-my-3 max-lg:py-3">Ver todos <span aria-hidden="true">→</span></Link>
         </div>
 
         {recentGames.length ? (
@@ -1525,7 +1681,7 @@ export default function LandingHome({
               const completed = getGameStatus(game) === "completed";
               const progress = completed ? 100 : Math.max(0, Math.min(100, Number(game.progress) || 0));
               const emblem = homeImageSrc(getGameEmblemImage(game) || "/images/games/emblem.png");
-              const date = getRecentGameDate(game);
+              const date = getRecentGameDate(game, firstActivityDates);
               const rating = getRecentGameRating(game);
               const platform = readText(game.platform, "").trim() || "Steam";
               const playedTime = readText(game.hours, "0h");
@@ -1537,6 +1693,8 @@ export default function LandingHome({
                 ? "bg-emerald-400 shadow-[0_0_14px_rgba(16,185,129,0.55)]"
                 : "bg-red-500 shadow-[0_0_14px_rgba(239,68,68,0.45)]";
               const achievementPreviews = getRecentAchievementPreviews(game);
+              // No celular as datas ganham faixa própria: início (quando registrado) e término (data da Maestria) rotulados.
+              const { start: dateStart, end: dateEnd, other: dateOther } = getRecentGameDates(game, firstActivityDates);
 
               return (
                 <Link
@@ -1544,8 +1702,8 @@ export default function LandingHome({
                   href={"/games/" + game.slug}
                   className="group/recent-row block border-b border-white/[0.07] px-3 py-[18px] transition hover:bg-white/[0.025] last:border-b-0"
                 >
-                  <div className="grid grid-cols-[72px_minmax(0,1fr)_64px] items-center gap-3 sm:grid-cols-[103px_minmax(0,1fr)_108px] sm:gap-4 lg:grid-cols-[112px_minmax(0,1fr)_108px]">
-                    <div className="h-[93px] w-[72px] shrink-0 overflow-hidden rounded-sm border border-white/15 bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.02)] sm:h-[132px] sm:w-[103px] lg:h-[144px] lg:w-[112px]">
+                  <div className="grid grid-cols-[72px_minmax(0,1fr)] items-center gap-3 max-sm:items-start max-sm:gap-y-0 sm:grid-cols-[103px_minmax(0,1fr)_108px] sm:gap-4 lg:grid-cols-[112px_minmax(0,1fr)_108px]">
+                    <div className="h-[93px] w-[72px] shrink-0 overflow-hidden rounded-sm border border-white/15 bg-black shadow-[0_0_0_1px_rgba(255,255,255,0.02)] max-sm:row-span-2 sm:h-[132px] sm:w-[103px] lg:h-[144px] lg:w-[112px]">
                       <img
                         src={homeImageSrc(game.cardImage || game.image || "")}
                         alt={game.title + " — capa"}
@@ -1554,14 +1712,25 @@ export default function LandingHome({
                       />
                     </div>
 
-                    <div className="min-w-0 pt-0.5">
-                      <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 overflow-hidden sm:flex-nowrap">
+                    {/* No celular este bloco se desfaz (contents): título e informações ficam ao lado da capa,
+                        e datas, progresso e miniaturas ocupam a largura toda abaixo dela. */}
+                    <div className="min-w-0 pt-0.5 max-sm:contents">
+                      <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 overflow-hidden max-sm:col-start-2 max-sm:self-end sm:flex-nowrap sm:gap-x-2 sm:gap-y-1">
                         <h3
-                          className="min-w-0 basis-full line-clamp-2 break-words text-[16px] leading-tight sm:truncate sm:leading-normal sm:max-w-[72%] sm:shrink sm:basis-auto font-black tracking-tight text-white sm:text-[19px]"
+                          className={"min-w-0 basis-full line-clamp-2 break-words text-[16px] leading-tight sm:truncate sm:leading-normal sm:max-w-[72%] sm:shrink sm:basis-auto font-black tracking-tight text-white sm:text-[19px]" + (completed ? " max-sm:flex-1 max-sm:basis-[calc(100%-2rem)]" : "")}
                           title={game.title}
                         >
                           {game.title}
                         </h3>
+                        {completed ? (
+                          // Celular: jogo concluído indicado só por um check circular verde no canto do título.
+                          <span role="img" aria-label="Finalizado" title="Finalizado" className="shrink-0 self-start text-emerald-400 sm:hidden">
+                            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                              <circle cx="12" cy="12" r="9.25" />
+                              <path d="m8 12.3 2.7 2.7L16 9.7" />
+                            </svg>
+                          </span>
+                        ) : null}
                         {completed && rating > 0 ? (
                           <StarRating
                             rating={rating}
@@ -1569,15 +1738,15 @@ export default function LandingHome({
                             className="h-[14px] !text-[12px] !tracking-[-0.04em]"
                           />
                         ) : null}
-                        <span className={"shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] " + statusClass}>
+                        <span className={"shrink-0 rounded-full border px-2 py-0.5 max-sm:ml-auto text-[10px] font-black uppercase tracking-[0.08em] " + (completed ? "max-sm:hidden " : "") + statusClass}>
                           {statusLabel}
                         </span>
                       </div>
 
-                      <div className="mt-2.5 flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] font-medium text-white/65">
+                      <div className="mt-2 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 text-[13px] max-sm:col-start-2 max-sm:self-start sm:mt-2.5 sm:gap-x-2.5 sm:gap-y-1 font-medium text-white/65">
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
                           <PlatformIcon platform={platform} className="h-[18px] w-[18px] text-white/65" />
-                          {platform}
+                          <span className="max-sm:sr-only">{platform}</span>
                         </span>
                         <span className="hidden h-4 w-px bg-white/15 sm:block" />
                         <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
@@ -1592,7 +1761,7 @@ export default function LandingHome({
                         {date ? (
                           <>
                             <span className="hidden h-4 w-px bg-white/15 sm:block" />
-                            <span className="inline-flex max-w-full items-center gap-1.5 sm:whitespace-nowrap">
+                            <span className="inline-flex max-w-full items-center gap-1.5 max-sm:hidden sm:whitespace-nowrap">
                               <RecentMetadataIcon type="calendar" className="h-4 w-4 shrink-0 text-violet-400" />
                               <span className="min-w-0">{date}</span>
                             </span>
@@ -1600,7 +1769,33 @@ export default function LandingHome({
                         ) : null}
                       </div>
 
-                      <div className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)_40px] items-center gap-x-2.5 gap-y-0">
+                      {date ? (
+                        <div className="col-span-2 mt-3 flex flex-wrap items-center gap-x-5 gap-y-1.5 border-t border-white/[0.07] pt-2.5 text-[12px] font-medium text-white/75 sm:hidden">
+                          {dateEnd ? (
+                            <>
+                              {dateStart ? (
+                                <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                  <RecentMetadataIcon type="calendar" className="h-4 w-4 shrink-0 text-violet-400" />
+                                  <span className="text-white/45">Início</span>
+                                  {dateStart}
+                                </span>
+                              ) : null}
+                              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                                <RecentMetadataIcon type="calendar" className="h-4 w-4 shrink-0 text-emerald-400" />
+                                <span className="text-white/45">Término</span>
+                                {dateEnd}
+                              </span>
+                            </>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                              <RecentMetadataIcon type="calendar" className="h-4 w-4 shrink-0 text-violet-400" />
+                              {dateOther}
+                            </span>
+                          )}
+                        </div>
+                      ) : null}
+
+                      <div className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)_40px] items-center gap-x-2.5 gap-y-0 max-sm:col-span-2">
                         <div className="h-[5px] min-w-0 overflow-hidden rounded-full bg-white/[0.07]">
                           <div className={"h-full rounded-full transition-all duration-500 " + progressClass} style={{ width: progress + "%" }} />
                         </div>
@@ -1613,7 +1808,7 @@ export default function LandingHome({
                       </div>
                     </div>
 
-                    <div className="flex h-[82px] w-[64px] items-center justify-end sm:h-[115px] sm:w-[90px]">
+                    <div className="hidden h-[82px] w-[64px] items-center justify-end sm:flex sm:h-[115px] sm:w-[90px]">
                       <div className="relative flex h-[82px] w-[64px] shrink-0 items-center justify-center overflow-visible sm:h-[115px] sm:w-[90px]">
                         <div className={"relative h-full w-full transition duration-300 " + (
                           completed
@@ -1719,7 +1914,7 @@ export default function LandingHome({
           <section className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#07090d]/95" aria-labelledby="next-mastery-title">
             <div className="flex items-center justify-between gap-3 border-b border-white/[0.09] px-3.5 py-3">
               <h2 id="next-mastery-title" className="flex items-center gap-2 text-xs font-black uppercase tracking-wide text-white sm:text-sm"><span aria-hidden="true" className="h-4 w-1 rounded-full bg-[#FB2C36]" /> Próxima Maestria</h2>
-              <Link href="/backlog" className="shrink-0 text-[11px] font-bold text-white/55 transition hover:text-white">Fila →</Link>
+              <Link href="/backlog" className="shrink-0 text-[11px] font-bold text-white/55 transition hover:text-white max-lg:-my-3 max-lg:py-3">Fila →</Link>
             </div>
             {nextMastery ? (
               <>
@@ -1734,7 +1929,7 @@ export default function LandingHome({
                       <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.10]"><div className="h-full rounded-full bg-amber-400" style={{ width: nextProgress + "%" }} /></div>
                       <span className="text-[11px] font-black text-white">{nextProgress}%</span>
                     </div>
-                    <Link href={"/games/" + nextMastery.slug} className="mt-3 inline-flex text-[11px] font-bold text-[#FB2C36] transition hover:text-white">Ver detalhes <span className="ml-1">→</span></Link>
+                    <Link href={"/games/" + nextMastery.slug} className="mt-3 inline-flex text-[11px] font-bold text-[#FB2C36] transition hover:text-white max-lg:-mb-3 max-lg:mt-0 max-lg:py-3">Ver detalhes <span className="ml-1">→</span></Link>
                   </div>
                 </div>
               </>
@@ -1758,7 +1953,7 @@ export default function LandingHome({
           <section className="overflow-hidden rounded-xl border border-white/[0.09] bg-[#07090d]/95" aria-labelledby="recent-content-title">
             <div className="flex items-center justify-between gap-3 border-b border-white/[0.09] px-3.5 py-3">
               <h2 id="recent-content-title" className="flex items-center gap-2 text-xs font-black uppercase tracking-wide text-white sm:text-sm"><span aria-hidden="true" className="h-4 w-1 rounded-full bg-[#FB2C36]" /> Conteúdo recente</h2>
-              <Link href="/conteudo" className="shrink-0 text-[11px] font-bold text-[#FB2C36] transition hover:text-white">Ver todos →</Link>
+              <Link href="/conteudo" className="shrink-0 text-[11px] font-bold text-[#FB2C36] transition hover:text-white max-lg:-my-3 max-lg:py-3">Ver todos →</Link>
             </div>
             {sidebarRecentVideos.length ? (
               <div className="p-3">
@@ -1769,12 +1964,11 @@ export default function LandingHome({
                         <img src={video.thumbnail} alt="" loading="lazy" className="h-full w-full object-cover transition duration-500 group-hover:scale-[1.03]" />
                       ) : null}
                       <div aria-hidden="true" className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent opacity-80" />
-                      <span className="absolute right-2 top-2 rounded-sm bg-black/75 px-1.5 py-0.5 text-[7px] font-bold uppercase tracking-[0.06em] text-white/75">Vídeo</span>
+                      <span className="absolute right-2 top-2 rounded-sm bg-black/75 px-1.5 py-0.5 text-[7px] font-bold uppercase tracking-[0.06em] text-white/75 max-lg:text-[10px]">Vídeo</span>
                       <span className="absolute bottom-2 left-2 flex h-7 w-7 items-center justify-center rounded-md border border-white/15 bg-[#FB2C36] text-xs text-white shadow-lg transition group-hover:scale-105">▶</span>
                     </div>
                     <h3 className="mt-2.5 line-clamp-2 text-[12px] font-bold leading-snug text-white/95 transition group-hover:text-white">{video.title}</h3>
-                    <div className="mt-2 flex min-w-0 items-center gap-1.5 text-[10px] text-white/60">
-                      <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded bg-[#FB2C36] text-[8px] text-white">▶</span>
+                    <div className="mt-2 flex min-h-4 min-w-0 items-center gap-1.5 text-[10px] text-white/60">
                       <span className="font-semibold text-white/65">YouTube</span>
                       <span aria-hidden="true" className="text-white/25">·</span>
                       <span className="truncate">{formatPublishedDate(video.publishedAt) || "Canal Rabiisco"}</span>

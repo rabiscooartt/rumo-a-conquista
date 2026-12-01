@@ -1,7 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  createJourneyStore,
+  signatureFrom,
+  type JourneySnapshot,
+  type JourneyStore,
+} from "@/lib/journeyEntriesStore";
 import { supabase } from "@/lib/supabase";
+
+const noopSubscribe = () => () => {};
 
 export type JourneyEntry = {
   id: string;
@@ -114,64 +122,80 @@ async function requestAdminJourney<T>(
   return payload as T;
 }
 
+// Só as colunas que mapDatabaseEntry usa (hoje, todas as da tabela), em vez de select("*").
+const JOURNEY_COLUMNS =
+  "id,gameTitle,gameSlug,dayLabel,status,weekDay,date,title,notes,highlight,threadsUrl,tags,playedMinutes,createdAt,updatedAt";
+
+let journeyStore: JourneyStore<JourneyEntry> | null = null;
+
+/** Uma única fonte da Jornada por aba, compartilhada por todos os componentes. */
+function getJourneyStore() {
+  journeyStore ??= createJourneyStore<JourneyEntry>({
+    async fetchRows() {
+      const { data, error } = await supabase
+        .from("journey_entries")
+        .select(JOURNEY_COLUMNS)
+        .order("date", { ascending: false });
+      if (error) throw error;
+      return (data ?? []) as unknown as Record<string, unknown>[];
+    },
+    async fetchSignature() {
+      const { data, count, error } = await supabase
+        .from("journey_entries")
+        .select("updatedAt", { count: "exact" })
+        .order("updatedAt", { ascending: false, nullsFirst: false })
+        .limit(1);
+      if (error) throw error;
+      return signatureFrom(count ?? 0, data?.[0]?.updatedAt);
+    },
+    subscribeRealtime(handlers) {
+      const channel = supabase
+        .channel("rumo-a-conquista-journey-entries-live")
+        .on("postgres_changes", { event: "*", schema: "public", table: "journey_entries" }, () => handlers.onChange())
+        .on("system", {}, (message: { status?: string; extension?: string }) => {
+          if (message?.extension !== "postgres_changes") return;
+          if (message.status === "ok") {
+            handlers.onReady();
+            return;
+          }
+          // Tabela fora da publicação do Realtime: o canal nunca receberia nada. Fecha e fica no polling.
+          handlers.onUnavailable();
+          void supabase.removeChannel(channel);
+        })
+        .subscribe((status) => {
+          if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") handlers.onUnavailable();
+        });
+      return () => void supabase.removeChannel(channel);
+    },
+    mapRows: (rows) => sortEntries(rows.map(mapDatabaseEntry)),
+    isVisible: () => document.visibilityState !== "hidden",
+    onVisibilityChange(listener) {
+      document.addEventListener("visibilitychange", listener);
+      return () => document.removeEventListener("visibilitychange", listener);
+    },
+    now: () => Date.now(),
+    setTimer: (callback, ms) => window.setTimeout(callback, ms),
+    clearTimer: (handle) => window.clearTimeout(handle as number),
+    onError: (error) => console.error("Erro carregando jornada:", error),
+  });
+  return journeyStore;
+}
+
+const EMPTY_SNAPSHOT: JourneySnapshot<JourneyEntry> = { entries: [], isLoaded: false };
+
 export function useJourneyEntries(initialRows?: Record<string, unknown>[] | null) {
-  const [entries, setEntries] = useState<JourneyEntry[]>(() =>
-    initialRows ? sortEntries(initialRows.map(mapDatabaseEntry)) : []
+  const store = typeof window === "undefined" ? null : getJourneyStore();
+  // Dados do servidor: valem para a primeira renderização e só alimentam a aba se ela ainda não tiver nada.
+  const [serverSnapshot] = useState<JourneySnapshot<JourneyEntry>>(() =>
+    initialRows ? { entries: sortEntries(initialRows.map(mapDatabaseEntry)), isLoaded: true } : EMPTY_SNAPSHOT
   );
-  const [isLoaded, setIsLoaded] = useState(initialRows !== undefined && initialRows !== null);
+  if (store && initialRows) store.seed(initialRows);
 
-  const loadEntries = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("journey_entries")
-      .select("*")
-      .order("date", {
-        ascending: false,
-      });
-
-    if (error) {
-      console.error("Erro carregando jornada:", error);
-      setIsLoaded(true);
-      return;
-    }
-
-    setEntries(
-      sortEntries(
-        (data || []).map((entry) =>
-          mapDatabaseEntry(entry)
-        )
-      )
-    );
-
-    setIsLoaded(true);
-  }, []);
-
-  useEffect(() => {
-    void loadEntries();
-
-    const channel = supabase
-      .channel("rumo-a-conquista-journey-entries-live")
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "journey_entries",
-        },
-        () => {
-          void loadEntries();
-        }
-      )
-      .subscribe();
-
-    const intervalId = window.setInterval(() => {
-      void loadEntries();
-    }, 15000);
-
-    return () => {
-      window.clearInterval(intervalId);
-      void supabase.removeChannel(channel);
-    };
-  }, [loadEntries]);
+  const { entries, isLoaded } = useSyncExternalStore(
+    store ? store.subscribe : noopSubscribe,
+    store ? store.getSnapshot : () => serverSnapshot,
+    () => serverSnapshot
+  );
 
   const latestEntries = useMemo(
     () => sortEntries(entries).slice(0, 7),
@@ -189,7 +213,7 @@ export function useJourneyEntries(initialRows?: Record<string, unknown>[] | null
 
       const entry = mapDatabaseEntry(payload.entry);
 
-      setEntries((current) =>
+      getJourneyStore().mutate((current) =>
         sortEntries([entry, ...current])
       );
 
@@ -216,7 +240,7 @@ export function useJourneyEntries(initialRows?: Record<string, unknown>[] | null
       const updatedEntry =
         mapDatabaseEntry(payload.entry);
 
-      setEntries((current) =>
+      getJourneyStore().mutate((current) =>
         sortEntries(
           current.map((entry) =>
             entry.id === entryId
@@ -237,7 +261,7 @@ export function useJourneyEntries(initialRows?: Record<string, unknown>[] | null
         id: entryId,
       });
 
-      setEntries((current) =>
+      getJourneyStore().mutate((current) =>
         current.filter(
           (entry) => entry.id !== entryId
         )
@@ -251,7 +275,7 @@ export function useJourneyEntries(initialRows?: Record<string, unknown>[] | null
       all: true,
     });
 
-    setEntries([]);
+    getJourneyStore().mutate(() => []);
   }, []);
 
   return {

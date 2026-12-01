@@ -492,7 +492,7 @@ export default function SagaDetailPage() {
   const {
     gamesMap,
     isLoaded: gamesLoaded,
-  } = useSiteGames();
+  } = useSiteGames({ publicOnly: true });
 
   const saga = sagasMap[sagaSlug];
   const theme = getAccentTheme(String(saga?.accent ?? "red"));

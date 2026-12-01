@@ -11,6 +11,7 @@ import { fallbackToOriginal, homeImageSrc } from "@/lib/homeImages";
 import { getTrophyRank, TROPHY_META, type TrophyRank } from "@/lib/trophyRanks";
 import { games as baseGames } from "@/data/games";
 import { useJourneyEntries } from "@/lib/useJourneyEntries";
+import MobileFiltersToggle from "@/components/MobileFiltersToggle";
 
 
 function SvgIcon({
@@ -1299,7 +1300,7 @@ function GameGridCard({
           </div>
         )}
 
-        <span className={`absolute bottom-2 left-2 rounded-md border border-transparent px-1.5 py-0.5 text-[7.5px] font-bold uppercase tracking-[0.03em] backdrop-blur-sm ${statusClass}`}>
+        <span className={`absolute bottom-2 left-2 rounded-md border border-transparent px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.03em] backdrop-blur-sm ${statusClass}`}>
           {statusLabel}
         </span>
 
@@ -1644,7 +1645,7 @@ function PlayingNowGame({
     <Link
       prefetch={false}
       href={`/games/${gameSlug}`}
-      className="group/playing flex min-w-0 gap-3.5 rounded-xl border border-white/[0.06] bg-white/[0.015] p-2.5 transition hover:border-white/[0.12] hover:bg-white/[0.035]"
+      className="group/playing flex min-w-0 gap-3.5 -mx-2.5 rounded-xl p-2.5 transition hover:bg-white/[0.04]"
     >
       <div className="h-[112px] w-[86px] shrink-0 overflow-hidden rounded-sm border border-white/10 bg-black shadow-[0_4px_14px_rgba(0,0,0,0.28)]">
         <GameCoverImage src={cardImage} title={gameTitle} />
@@ -1931,6 +1932,8 @@ export default function BibliotecaClient({
   const [search, setSearch] = useState(initialSearch);
   const [platformFilter, setPlatformFilter] = useState("all");
   const [filterMenu, setFilterMenu] = useState<"status" | "platform" | "sort" | null>(null);
+  // Celular: Status, Plataformas e ordenação ficam num painel aberto pelo botão de filtros ao lado da busca (a partir de sm, sempre visíveis).
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [sortMode, setSortMode] = useState<SortMode>("recent");
   // "auto": lista no celular e grade a partir de 640px, decidido só por CSS para não trocar após carregar.
   const [viewMode, setViewMode] = useState<"auto" | "list" | "grid">("auto");
@@ -2741,7 +2744,7 @@ export default function BibliotecaClient({
               <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,6,9,0.99)_0%,rgba(5,6,9,0.97)_24%,rgba(5,6,9,0.78)_46%,rgba(5,6,9,0.22)_78%,rgba(5,6,9,0.06)_100%)]" />
               <div className="absolute inset-x-0 bottom-0 h-24 bg-[linear-gradient(180deg,transparent_0%,rgba(5,6,9,0.55)_48%,rgba(5,6,9,0.96)_100%)]" />
 
-              <div className="relative px-5 py-5 md:min-h-[195px] md:px-7 md:py-5">
+              <div className="relative px-5 py-5 md:min-h-[240px] md:px-7 md:py-6">
                 <div className="max-w-[470px]">
                   <p className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.22em] text-red-500">
                     <span className="text-[10px] leading-none">✣</span>
@@ -2758,32 +2761,32 @@ export default function BibliotecaClient({
                 </div>
 
                 <div className="relative mt-5 grid grid-cols-3 md:absolute md:bottom-6 md:left-7 md:right-7 md:mt-0">
-                  <div className="flex min-w-0 items-center gap-2.5 pr-2.5 sm:pr-4">
-                    <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-red-600/15 text-red-500 min-[480px]:flex">
+                  <div className="flex min-w-0 items-center gap-2.5 pr-2.5 max-[479px]:flex-col max-[479px]:items-start max-[479px]:gap-2 sm:pr-4">
+                    <span className="flex h-6 w-7 shrink-0 items-center justify-start text-red-500 min-[480px]:h-9">
                       <IconGamepad className="h-[24px] w-[24px]" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-[20px] font-black leading-none tracking-tight text-white">{hasGameData ? bibliotecaGames.length : "—"}</p>
+                      <p className="rac-stat-value truncate text-[20px] font-black leading-none tracking-tight text-white">{hasGameData ? bibliotecaGames.length : "—"}</p>
                       <p className="mt-1 text-[11px] font-medium leading-[1.25] text-white/55 sm:truncate sm:text-[13px]">Jogos na biblioteca</p>
                     </div>
                   </div>
 
-                  <div className="flex min-w-0 items-center gap-2.5 border-l border-white/10 px-2.5 sm:px-4">
-                    <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-red-600/15 text-red-500 min-[480px]:flex">
+                  <div className="flex min-w-0 items-center gap-2.5 border-l border-white/10 px-2.5 max-[479px]:flex-col max-[479px]:items-start max-[479px]:gap-2 sm:px-4">
+                    <span className="flex h-6 w-7 shrink-0 items-center justify-start text-red-500 min-[480px]:h-9">
                       <IconTrophy className="h-[24px] w-[24px]" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-[20px] font-black leading-none tracking-tight text-white">{hasGameData ? completedGames.length : "—"}</p>
+                      <p className="rac-stat-value truncate text-[20px] font-black leading-none tracking-tight text-white">{hasGameData ? completedGames.length : "—"}</p>
                       <p className="mt-1 text-[11px] font-medium leading-[1.25] text-white/55 sm:truncate sm:text-[13px]">Finalizados</p>
                     </div>
                   </div>
 
-                  <div className="flex min-w-0 items-center gap-2.5 border-l border-white/10 pl-2.5 sm:pl-4">
-                    <span className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-[6px] bg-red-600/15 text-red-500 min-[480px]:flex">
+                  <div className="flex min-w-0 items-center gap-2.5 border-l border-white/10 pl-2.5 max-[479px]:flex-col max-[479px]:items-start max-[479px]:gap-2 sm:pl-4">
+                    <span className="flex h-6 w-7 shrink-0 items-center justify-start text-red-500 min-[480px]:h-9">
                       <IconTarget className="h-[24px] w-[24px]" />
                     </span>
                     <div className="min-w-0">
-                      <p className="truncate text-[20px] font-black leading-none tracking-tight text-white">{hasGameData ? backlogGames.length : "—"}</p>
+                      <p className="rac-stat-value truncate text-[20px] font-black leading-none tracking-tight text-white">{hasGameData ? backlogGames.length : "—"}</p>
                       <p className="mt-1 text-[11px] font-medium leading-[1.25] text-white/55 sm:truncate sm:text-[13px]">Na fila</p>
                     </div>
                   </div>
@@ -2791,7 +2794,7 @@ export default function BibliotecaClient({
               </div>
             </header>
 
-            <section className="mt-4 overflow-hidden rounded-[14px] border border-white/[0.10] bg-[#090b0f]">
+            <section className="mt-4 overflow-hidden rounded-[14px] border border-white/[0.10] bg-[#090b0f] max-sm:mt-2">
               <div className="border-b border-white/[0.08] px-3 py-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <button
@@ -2809,28 +2812,37 @@ export default function BibliotecaClient({
                     <IconGrid className="h-[18px] w-[18px]" />
                   </button>
 
+                  <MobileFiltersToggle
+                    open={mobileFiltersOpen}
+                    onToggle={() => setMobileFiltersOpen((open) => !open)}
+                    active={activeFilter !== "all" || platformFilter !== "all" || sortMode !== "recent"}
+                    controls="library-mobile-filters"
+                    className="h-10 w-10 shrink-0 rounded-xl"
+                  />
+
                   <div className="relative min-w-0 flex-1">
                     <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/30">⌕</span>
                     <input
                       value={search}
                       onChange={(event) => setSearch(event.target.value)}
                       placeholder="Buscar por nome do jogo..."
-                      className="h-10 w-full rounded-xl border border-white/10 bg-black/25 pl-10 pr-4 text-[11px] font-semibold text-white outline-none placeholder:text-white/30 focus:border-red-500/40 focus:bg-white/[0.04]"
+                      className="h-10 w-full rounded-xl border border-white/10 bg-black/25 pl-10 pr-4 text-[11px] font-semibold text-white outline-none max-sm:!text-[14px] placeholder:text-white/30 focus:border-red-500/40 focus:bg-white/[0.04]"
                     />
                   </div>
 
                 </div>
 
-                <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <div className="relative">
+                {/* Celular: Status, Plataformas e ordenação dividem a largura em uma faixa (quebram para duas só em telas muito estreitas); recolhida até o botão de filtros abrir. */}
+                <div id="library-mobile-filters" className={`mt-2 flex flex-wrap items-center gap-2 max-sm:gap-1.5 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
+                  <div className="relative max-sm:flex-1">
                     <button
                       type="button"
                       onClick={() => setFilterMenu(filterMenu === "status" ? null : "status")}
-                      className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-black transition ${activeFilter !== "all" ? "border-red-500/35 bg-red-500/10 text-white" : "border-white/10 bg-white/[0.02] text-white/55 hover:border-white/20 hover:text-white"}`}
+                      className={`inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-black transition max-sm:h-10 max-sm:w-full max-sm:justify-center max-sm:whitespace-nowrap max-sm:px-2 ${activeFilter !== "all" ? "border-red-500/35 bg-red-500/10 text-white" : "border-white/10 bg-white/[0.02] text-white/55 hover:border-white/20 hover:text-white"}`}
                     >
                       <IconTarget className="h-3.5 w-3.5" />
                       Status
-                      <span className="text-white/30">⌄</span>
+                      <span className="text-white/30 max-sm:hidden">⌄</span>
                     </button>
                     {filterMenu === "status" ? (
                       <div className="absolute left-0 top-full z-50 mt-2 min-w-[170px] rounded-xl border border-white/10 bg-[#0b0d11] p-1.5 shadow-2xl">
@@ -2844,14 +2856,14 @@ export default function BibliotecaClient({
                     ) : null}
                   </div>
 
-                  <div className="relative">
-                    <button type="button" onClick={() => setFilterMenu(filterMenu === "platform" ? null : "platform")} className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-black transition ${platformFilter !== "all" ? "border-red-500/35 bg-red-500/10 text-white" : "border-white/10 bg-white/[0.02] text-white/55 hover:border-white/20 hover:text-white"}`}>
+                  <div className="relative max-sm:flex-1">
+                    <button type="button" onClick={() => setFilterMenu(filterMenu === "platform" ? null : "platform")} className={`inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-[10px] font-black transition max-sm:h-10 max-sm:w-full max-sm:justify-center max-sm:whitespace-nowrap max-sm:px-2 ${platformFilter !== "all" ? "border-red-500/35 bg-red-500/10 text-white" : "border-white/10 bg-white/[0.02] text-white/55 hover:border-white/20 hover:text-white"}`}>
                       <IconGamepad className="h-3.5 w-3.5" />
                       Plataformas
-                      <span className="text-white/30">⌄</span>
+                      <span className="text-white/30 max-sm:hidden">⌄</span>
                     </button>
                     {filterMenu === "platform" ? (
-                      <div className="absolute left-0 top-full z-50 mt-2 min-w-[190px] rounded-xl border border-white/10 bg-[#0b0d11] p-1.5 shadow-2xl">
+                      <div className="absolute left-0 top-full z-50 mt-2 min-w-[190px] max-sm:left-auto max-sm:right-0 rounded-xl border border-white/10 bg-[#0b0d11] p-1.5 shadow-2xl">
                         <button type="button" onClick={() => { setPlatformFilter("all"); setFilterMenu(null); }} className={`flex w-full rounded-lg px-3 py-2 text-left text-[10px] font-black transition ${platformFilter === "all" ? "bg-red-500/15 text-red-300" : "text-white/55 hover:bg-white/[0.04] hover:text-white"}`}>Todas as plataformas</button>
                         {platformOptions.map((platform) => (
                           <button key={platform} type="button" onClick={() => { setPlatformFilter(platform); setFilterMenu(null); }} className={`flex w-full rounded-lg px-3 py-2 text-left text-[10px] font-black transition ${platformFilter === platform ? "bg-red-500/15 text-red-300" : "text-white/55 hover:bg-white/[0.04] hover:text-white"}`}>{platform}</button>
@@ -2860,11 +2872,11 @@ export default function BibliotecaClient({
                     ) : null}
                   </div>
 
-                  <div className="relative ml-auto">
-                    <button type="button" onClick={() => setFilterMenu(filterMenu === "sort" ? null : "sort")} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-[10px] font-black text-white/65 transition hover:border-white/20 hover:text-white">
+                  <div className="relative ml-auto max-sm:ml-0 max-sm:flex-1">
+                    <button type="button" onClick={() => setFilterMenu(filterMenu === "sort" ? null : "sort")} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.02] px-3 text-[10px] font-black text-white/65 transition hover:border-white/20 hover:text-white max-sm:h-10 max-sm:w-full max-sm:justify-center max-sm:whitespace-nowrap max-sm:px-2">
                       <IconTrend className="h-3.5 w-3.5" />
                       {sortMode === "recent" ? "Recentes" : sortMode === "alphabetical" ? "Alfabético" : sortMode === "playtime" ? "Tempo de Jogo" : sortMode === "rating" ? "Avaliação" : sortMode === "progress" ? "Progresso" : sortMode === "startDate" ? "Data de Início" : "Data de Conclusão"}
-                      <span className="text-white/30">⌄</span>
+                      <span className="text-white/30 max-sm:hidden">⌄</span>
                     </button>
                     {filterMenu === "sort" ? (
                       <div className="absolute right-0 top-full z-50 mt-2 min-w-[175px] rounded-xl border border-white/10 bg-[#0b0d11] p-1.5 shadow-2xl">
@@ -2948,7 +2960,7 @@ export default function BibliotecaClient({
                 <h2 className="text-[13px] font-black uppercase tracking-[0.08em] leading-none text-white">Resumo do Ano</h2>
               </div>
 
-              <div className="rounded-[16px] border border-red-500/[0.12] bg-[#07080c] px-4 py-4">
+              <div className="px-1 pb-1 pt-2">
                 <div className="flex items-center justify-center gap-2">
                   <IconCalendar className="h-[15px] w-[15px] text-red-500" />
                   <div className="relative flex items-center">
@@ -2957,7 +2969,7 @@ export default function BibliotecaClient({
                       onClick={(event) => event.stopPropagation()}
                       onChange={(event) => setSelectedAnnualYear(Number(event.target.value))}
                       aria-label="Selecionar ano do resumo"
-                      className="appearance-none bg-transparent pr-4 text-[19px] font-black leading-none tracking-tight text-white outline-none cursor-pointer"
+                      className="appearance-none bg-transparent pr-4 text-[19px] font-black leading-none tracking-tight text-white outline-none cursor-pointer max-lg:-my-3 max-lg:py-3"
                     >
                       {availableAnnualYears.map((year) => (
                         <option key={year} value={year} className="bg-[#090b0f] text-white">
@@ -2974,12 +2986,12 @@ export default function BibliotecaClient({
                     role="img"
                     aria-label={`${annualGamesCount} jogos registrados no ano selecionado`}
                     title="Jogos: quantidade de jogos com atividade ou conclusão registrada neste ano."
-                    className="group flex min-w-0 cursor-help flex-col items-center rounded-lg border border-white/[0.05] bg-white/[0.015] px-1 py-2 text-center transition-colors hover:border-red-500/25 hover:bg-red-500/[0.035]"
+                    className="group flex min-w-0 cursor-help flex-col items-center rounded-lg px-1 py-2 text-center transition-colors hover:bg-white/[0.04]"
                   >
-                    <span className="flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-red-500/20 bg-red-500/[0.09] text-red-400 shadow-[0_0_12px_rgba(239,68,68,0.06)] transition-colors group-hover:border-red-500/35 group-hover:bg-red-500/[0.15]">
+                    <span className="flex h-[24px] w-[30px] items-center justify-center text-red-400 transition-colors group-hover:text-red-300">
                       <IconGamepad className="h-[17px] w-[17px]" />
                     </span>
-                    <span className="mt-1.5 text-[16px] font-black leading-none tabular-nums text-white">{annualGamesCount}</span>
+                    <span className="rac-num mt-1 text-[24px] leading-none tabular-nums text-white">{annualGamesCount}</span>
                     <span className="mt-1 text-[9px] font-semibold leading-none text-white/60">Jogos</span>
                   </div>
 
@@ -2987,12 +2999,12 @@ export default function BibliotecaClient({
                     role="img"
                     aria-label={`${annualAchievementsCount} conquistas desbloqueadas no ano selecionado`}
                     title="Conquistas: total de conquistas desbloqueadas durante o ano selecionado."
-                    className="group flex min-w-0 cursor-help flex-col items-center rounded-lg border border-white/[0.05] bg-white/[0.015] px-1 py-2 text-center transition-colors hover:border-red-500/25 hover:bg-red-500/[0.035]"
+                    className="group flex min-w-0 cursor-help flex-col items-center rounded-lg px-1 py-2 text-center transition-colors hover:bg-white/[0.04]"
                   >
-                    <span className="flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-red-500/20 bg-red-500/[0.09] text-red-400 shadow-[0_0_12px_rgba(239,68,68,0.06)] transition-colors group-hover:border-red-500/35 group-hover:bg-red-500/[0.15]">
+                    <span className="flex h-[24px] w-[30px] items-center justify-center text-red-400 transition-colors group-hover:text-red-300">
                       <IconTrophy className="h-[17px] w-[17px]" />
                     </span>
-                    <span className="mt-1.5 text-[16px] font-black leading-none tabular-nums text-white">{annualAchievementsCount}</span>
+                    <span className="rac-num mt-1 text-[24px] leading-none tabular-nums text-white">{annualAchievementsCount}</span>
                     <span className="mt-1 text-[9px] font-semibold leading-none text-white/60">Conquistas</span>
                   </div>
 
@@ -3000,12 +3012,12 @@ export default function BibliotecaClient({
                     role="img"
                     aria-label={`${annualEmblemsCount} emblemas conquistados no ano selecionado`}
                     title="Emblemas: quantidade de emblemas de jogos conquistados neste ano."
-                    className="group flex min-w-0 cursor-help flex-col items-center rounded-lg border border-white/[0.05] bg-white/[0.015] px-1 py-2 text-center transition-colors hover:border-red-500/25 hover:bg-red-500/[0.035]"
+                    className="group flex min-w-0 cursor-help flex-col items-center rounded-lg px-1 py-2 text-center transition-colors hover:bg-white/[0.04]"
                   >
-                    <span className="flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-red-500/20 bg-red-500/[0.09] text-red-400 shadow-[0_0_12px_rgba(239,68,68,0.06)] transition-colors group-hover:border-red-500/35 group-hover:bg-red-500/[0.15]">
+                    <span className="flex h-[24px] w-[30px] items-center justify-center text-red-400 transition-colors group-hover:text-red-300">
                       <IconMedal className="h-[17px] w-[17px]" />
                     </span>
-                    <span className="mt-1.5 text-[16px] font-black leading-none tabular-nums text-white">{annualEmblemsCount}</span>
+                    <span className="rac-num mt-1 text-[24px] leading-none tabular-nums text-white">{annualEmblemsCount}</span>
                     <span className="mt-1 text-[9px] font-semibold leading-none text-white/60">Emblemas</span>
                   </div>
 
@@ -3013,12 +3025,12 @@ export default function BibliotecaClient({
                     role="img"
                     aria-label={`${annualHours} de jogo no ano selecionado`}
                     title="Tempo jogado: tempo total registrado na Jornada durante o ano selecionado."
-                    className="group flex min-w-0 cursor-help flex-col items-center rounded-lg border border-white/[0.05] bg-white/[0.015] px-1 py-2 text-center transition-colors hover:border-red-500/25 hover:bg-red-500/[0.035]"
+                    className="group flex min-w-0 cursor-help flex-col items-center rounded-lg px-1 py-2 text-center transition-colors hover:bg-white/[0.04]"
                   >
-                    <span className="flex h-[30px] w-[30px] items-center justify-center rounded-lg border border-red-500/20 bg-red-500/[0.09] text-red-400 shadow-[0_0_12px_rgba(239,68,68,0.06)] transition-colors group-hover:border-red-500/35 group-hover:bg-red-500/[0.15]">
+                    <span className="flex h-[24px] w-[30px] items-center justify-center text-red-400 transition-colors group-hover:text-red-300">
                       <IconClock className="h-[17px] w-[17px]" />
                     </span>
-                    <span className="mt-1.5 whitespace-nowrap text-[15px] font-black leading-none tabular-nums text-white">{annualHours}</span>
+                    <span className="rac-num mt-1 whitespace-nowrap text-[24px] leading-none tabular-nums text-white">{annualHours}</span>
                     <span className="mt-1 text-[9px] font-semibold leading-none text-white/60">Tempo jogado</span>
                   </div>
                 </div>
@@ -3080,7 +3092,7 @@ export default function BibliotecaClient({
                         onClick={() => setShowPlayingNow((current) => !current)}
                         aria-expanded={showPlayingNow}
                         aria-label={showPlayingNow ? "Ocultar outros jogos em andamento" : "Mostrar outros jogos em andamento"}
-                        className="mt-2 flex w-full justify-center border-t border-white/[0.06] pt-2 text-white/35 transition hover:text-white/70"
+                        className="mt-2 flex w-full justify-center border-t border-white/[0.06] pt-2 text-white/35 transition hover:text-white/70 max-lg:-mb-6 max-lg:pb-6"
                       >
                         <span
                           className={`block h-[5px] w-[5px] rotate-45 border-b border-r border-white/35 transition-transform duration-200 ${
@@ -3128,7 +3140,7 @@ export default function BibliotecaClient({
                     setFilterMenu(null);
                     handleFilterChange("backlog");
                   }}
-                  className="text-[10px] font-black uppercase tracking-[0.15em] text-red-400 transition hover:text-red-300"
+                  className="text-[10px] font-black uppercase tracking-[0.15em] text-red-400 transition hover:text-red-300 max-lg:-my-3 max-lg:py-3"
                 >
                   Ver fila
                 </button>
@@ -3150,7 +3162,7 @@ export default function BibliotecaClient({
                           onClick={() => setShowBacklogQueue((current) => !current)}
                           aria-expanded={showBacklogQueue}
                           aria-label={showBacklogQueue ? "Ocultar os próximos jogos da fila" : "Mostrar os próximos jogos da fila"}
-                          className="mt-2 flex w-full justify-center border-t border-white/[0.06] pt-2 text-white/35 transition hover:text-white/70"
+                          className="mt-2 flex w-full justify-center border-t border-white/[0.06] pt-2 text-white/35 transition hover:text-white/70 max-lg:-mb-6 max-lg:pb-6"
                         >
                           <span
                             className={`block h-[5px] w-[5px] rotate-45 border-b border-r border-white/35 transition-transform duration-200 ${

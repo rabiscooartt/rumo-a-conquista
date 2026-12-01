@@ -12,9 +12,10 @@ import {
 import Navbar from "@/components/Navbar";
 import StarRating from "@/components/StarRating";
 import BannerBackground from "@/components/BannerBackground";
-import { AUTH_CHANGED_EVENT } from "@/components/AdminAvatarLogin";
+import { AUTH_CHANGED_EVENT, setAdminAuthenticated, useAdminStatus } from "@/lib/adminStatus";
 import { formatAchievementDescription, formatAchievementTitle, useSiteGames } from "@/lib/useSiteGames";
 import { homeImageSrc } from "@/lib/homeImages";
+import MobileFiltersToggle from "@/components/MobileFiltersToggle";
 import {
   type JourneyEntry,
   type JourneyEntryInput,
@@ -1239,7 +1240,7 @@ function PremiumIconBadge({
   children: ReactNode;
 }) {
   return (
-    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[6px] bg-red-600/15 text-red-500">
+    <div className="flex h-8 w-7 shrink-0 items-center justify-start text-red-500">
       {children}
     </div>
   );
@@ -1259,14 +1260,15 @@ function Metric({
 }) {
   return (
     <div
-      className={`flex min-w-0 items-center gap-2.5 ${
+      className={`flex min-w-0 items-center gap-2.5 max-[479px]:flex-col max-[479px]:items-start max-[479px]:gap-2 ${
         divided ? "border-l border-white/10 pl-2.5 sm:pl-4" : ""
       }`}
     >
-      <span className="hidden min-[480px]:contents"><PremiumIconBadge>{icon}</PremiumIconBadge></span>
+      {/* Abaixo de 480 px o ícone fica acima do número; as colunas se alinham pelo topo. */}
+      <span className="contents max-[479px]:[&>div]:h-6"><PremiumIconBadge>{icon}</PremiumIconBadge></span>
 
       <div className="min-w-0">
-        <p className="truncate text-[19px] font-black leading-none tracking-tight text-white">
+        <p className="rac-stat-value truncate text-[19px] font-black leading-none tracking-tight text-white">
           {value}
         </p>
 
@@ -1317,10 +1319,10 @@ function ActivityRow({
   );
 
   return (
-    <article className="border-b border-white/[0.07] px-3 py-3 last:border-b-0 md:px-4 md:py-3.5">
-      <div className={`grid grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-2.5 md:gap-3 md:ml-[30px] md:w-[calc(100%_-_60px)] ${isAdmin ? "md:grid-cols-[70px_minmax(0,1fr)_96px_120px_62px]" : "md:grid-cols-[70px_minmax(0,1fr)_96px_120px]"}`}>
+    <article className="border-b border-white/[0.07] px-3.5 py-4 last:border-b-0 md:px-4 md:py-3.5">
+      <div className={`grid grid-cols-[44px_minmax(0,1fr)] items-center gap-3 md:ml-[30px] md:w-[calc(100%_-_60px)] ${isAdmin ? "md:grid-cols-[70px_minmax(0,1fr)_96px_120px_62px]" : "md:grid-cols-[70px_minmax(0,1fr)_96px_120px]"}`}>
       <div>
-        <p className="text-[29px] font-black leading-none tracking-tight text-white md:text-[31px]">
+        <p className="text-[29px] font-black leading-none tracking-tight text-white max-md:font-[family-name:var(--font-display)] max-md:text-[34px] max-md:font-bold md:text-[31px]">
           {date.getDate()}
         </p>
 
@@ -1367,7 +1369,18 @@ function ActivityRow({
                   })
               )}
             </span>
+            {/* No celular a coluna de plataforma some; a plataforma vem junto do dia da semana. */}
+            {platform ? <span className="text-white/45 md:hidden">· {platform}</span> : null}
           </div>
+
+          {/* No celular o tempo jogado fica sob o título, liberando a largura toda para o nome do jogo. */}
+          <p className={`mt-1.5 inline-flex items-center gap-1.5 text-[13px] font-bold md:hidden ${Number(entry.playedMinutes || 0) > 0 ? "text-white" : "text-white/35"}`}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" className="h-3.5 w-3.5 text-red-400" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <circle cx="12" cy="12" r="8.5" />
+              <path d="M12 7.5V12l3 1.8" />
+            </svg>
+            {Number(entry.playedMinutes || 0) > 0 ? formatPlayedTime(entry.playedMinutes) : "—"}
+          </p>
         </div>
       </div>
 
@@ -1386,14 +1399,14 @@ function ActivityRow({
         )}
       </div>
 
-      <div className="text-right">
-        <p className={`text-[18px] font-black leading-none md:text-[19px] ${Number(entry.playedMinutes || 0) > 0 ? "text-white" : "text-white/35"}`}>
+      <div className="hidden text-right md:block">
+        <p className={`whitespace-nowrap text-[15px] font-black leading-none md:text-[19px] ${Number(entry.playedMinutes || 0) > 0 ? "text-white" : "text-white/35"}`}>
           {Number(entry.playedMinutes || 0) > 0
             ? formatPlayedTime(entry.playedMinutes)
             : "—"}
         </p>
 
-        <p className="mt-1 hidden text-[8px] font-black md:block uppercase tracking-[0.12em] text-white/25">
+        <p className="mt-1 hidden text-[10px] font-black md:block uppercase tracking-[0.12em] text-white/35">
           Tempo jogado
         </p>
       </div>
@@ -1441,46 +1454,12 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
     updateEntry,
     removeEntry,
   } = useJourneyEntries();
-  const [isAdminMode, setIsAdminMode] = useState(adminSession);
-  const [isAdminStatusLoaded, setIsAdminStatusLoaded] = useState(true);
+  // A sessão lida pelo servidor vale até o estado compartilhado (o mesmo da Navbar) responder;
+  // login e logout chegam pelo evento AUTH_CHANGED_EVENT, sem consulta própria desta página.
+  const adminStatus = useAdminStatus();
+  const isAdminMode = adminStatus.isLoaded ? adminStatus.authenticated : adminSession;
   // Visitantes leem só o catálogo público, numa requisição; o Admin mantém a leitura completa para editar.
   const { gamesList, updateGame } = useSiteGames({ publicOnly: !isAdminMode });
-
-  useEffect(() => {
-    async function refreshAdminStatus() {
-      try {
-        const response = await fetch("/api/admin/auth/status", {
-          method: "GET",
-          cache: "no-store",
-        });
-
-        if (!response.ok) {
-          setIsAdminMode(false);
-          return;
-        }
-
-        const data = (await response.json()) as {
-          authenticated?: boolean;
-        };
-
-        setIsAdminMode(data.authenticated === true);
-      } catch {
-        setIsAdminMode(false);
-      } finally {
-        setIsAdminStatusLoaded(true);
-      }
-    }
-
-    function handleAuthChanged() {
-      void refreshAdminStatus();
-    }
-
-    window.addEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
-
-    return () => {
-      window.removeEventListener(AUTH_CHANGED_EVENT, handleAuthChanged);
-    };
-  }, []);
 
   async function handleSidebarLogout() {
     try {
@@ -1489,7 +1468,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
         cache: "no-store",
       });
     } finally {
-      setIsAdminMode(false);
+      setAdminAuthenticated(false);
       window.dispatchEvent(new Event(AUTH_CHANGED_EVENT));
       window.location.reload();
     }
@@ -1504,6 +1483,8 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
   const [achievementPlatformFilter, setAchievementPlatformFilter] = useState("all");
   const [gameMonthFilter, setGameMonthFilter] = useState("all");
   const [gamePlatformFilter, setGamePlatformFilter] = useState("all");
+  // Celular: Mês e Plataforma ficam num painel aberto pelo botão de filtros ao lado da busca (a partir de sm, sempre visíveis).
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [openActivityFilter, setOpenActivityFilter] = useState<"month" | "platform" | "achievement-month" | "achievement-platform" | "game-month" | "game-platform" | null>(null);
   const activityFiltersRef = useRef<HTMLDivElement | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -2259,7 +2240,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
             </div>
 
             <div className="mt-auto space-y-2 pt-8">
-              {isAdminStatusLoaded && isAdminMode ? (
+              {isAdminMode ? (
                 <button
                   type="button"
                   onClick={() => void handleSidebarLogout()}
@@ -2285,7 +2266,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
             <div className="absolute inset-0 bg-[linear-gradient(90deg,rgba(5,6,9,0.99)_0%,rgba(5,6,9,0.97)_24%,rgba(5,6,9,0.78)_46%,rgba(5,6,9,0.22)_78%,rgba(5,6,9,0.06)_100%)]" />
             <div className="absolute inset-x-0 bottom-0 h-24 bg-[linear-gradient(180deg,transparent_0%,rgba(5,6,9,0.55)_48%,rgba(5,6,9,0.96)_100%)]" />
 
-            <div className="relative px-5 py-6 sm:min-h-[255px] sm:px-7 sm:py-6 lg:min-h-[230px]">
+            <div className="relative px-5 py-6 sm:min-h-[295px] sm:px-7 sm:py-6 lg:min-h-[270px]">
               <div className="max-w-[400px]">
                 <p className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.22em] text-red-500">
                   <span className="text-[10px] leading-none">✣</span>
@@ -2299,6 +2280,10 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                 <p className="mt-3 max-w-[340px] text-[13px] font-medium leading-[1.5] text-white/75">
                   Acompanhe seus dias de jogo, horas investidas e
                   conquistas ao longo do tempo.
+                </p>
+
+                <p className="mt-2 text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">
+                  Números dos últimos 60 dias
                 </p>
               </div>
 
@@ -2459,7 +2444,8 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
 
               <div className="mt-4">
               <section className="rounded-[14px] border border-white/[0.10] bg-[#090b0f]">
-                <div className="border-b border-white/[0.08] px-3 pt-3">
+                {/* Celular: as abas só aparecem com os filtros abertos (a partir de sm, sempre visíveis). */}
+                <div className={`border-b border-white/[0.08] px-3 pt-3 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                   <div className="flex items-center gap-1">
                     {(
                       [
@@ -2493,7 +2479,24 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                   </div>
                 </div>
 
-                <div className="flex flex-col gap-2.5 p-3 sm:p-4 md:flex-row md:flex-wrap 2xl:flex-nowrap">
+                <div className="flex flex-col gap-2.5 p-3 max-sm:grid max-sm:grid-cols-[2.75rem_minmax(0,1fr)] max-sm:gap-2 sm:p-4 md:flex-row md:flex-wrap 2xl:flex-nowrap">
+                  {/* Celular, filtros recolhidos: título da seção acima de [filtros] [busca]. */}
+                  {!mobileFiltersOpen ? (
+                    <p className="col-span-2 px-1 text-[12px] font-black uppercase tracking-[0.16em] text-white/65 sm:hidden">
+                      {activeTab === "jogos" ? "Atividades recentes" : activeTab === "conquistas" ? "Conquistas recentes" : "Reviews recentes"}
+                    </p>
+                  ) : null}
+                  <MobileFiltersToggle
+                    open={mobileFiltersOpen}
+                    onToggle={() => setMobileFiltersOpen((open) => !open)}
+                    active={activeTab === "reviews"
+                      ? reviewMonthFilter !== "recent-two" || reviewPlatformFilter !== "all"
+                      : activeTab === "conquistas"
+                        ? achievementMonthFilter !== "all" || achievementPlatformFilter !== "all"
+                        : gameMonthFilter !== "all" || gamePlatformFilter !== "all"}
+                    controls="activity-mobile-filters"
+                    className="rounded-xl"
+                  />
                   <div className="relative min-w-0 md:flex-1 md:basis-[320px]">
                     <IconSearch className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-white/25" />
 
@@ -2509,12 +2512,12 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                             ? "Buscar jogo, conquista ou descrição..."
                             : "Buscar jogo ou atividade..."
                       }
-                      className="w-full rounded-xl border border-white/10 bg-black/25 py-3 pl-10 pr-4 text-[12px] font-semibold text-white outline-none placeholder:text-white/40 transition focus:border-red-500/50 focus-visible:ring-2 focus-visible:ring-red-500/20"
+                      className="w-full rounded-xl border border-white/10 bg-black/25 py-3 pl-10 pr-4 text-[12px] font-semibold text-white outline-none max-sm:py-2.5 max-sm:!text-[14px] placeholder:text-white/40 transition focus:border-red-500/50 focus-visible:ring-2 focus-visible:ring-red-500/20"
                     />
                   </div>
 
                   {activeTab === "reviews" ? (
-                    <div ref={activityFiltersRef} className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row md:shrink-0">
+                    <div ref={activityFiltersRef} id="activity-mobile-filters" className={`grid w-full grid-cols-2 gap-2 max-sm:col-span-2 sm:flex sm:w-auto sm:flex-row md:shrink-0 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                       <div className="relative">
                         <button
                           type="button"
@@ -2522,7 +2525,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                           aria-label="Filtrar reviews por mês"
                           aria-haspopup="listbox"
                           aria-expanded={openActivityFilter === "month"}
-                          className="flex h-12 min-w-[122px] w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[122px]"
+                          className="flex h-12 min-w-[122px] w-full max-sm:h-10 max-sm:min-w-0 max-sm:gap-2 max-sm:px-3 max-[359px]:[&>span>svg]:hidden items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[122px]"
                         >
                           <span className="flex items-center gap-2.5">
                             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4 shrink-0 text-white/60">
@@ -2574,7 +2577,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                           aria-label="Filtrar reviews por plataforma"
                           aria-haspopup="listbox"
                           aria-expanded={openActivityFilter === "platform"}
-                          className="flex h-12 min-w-[146px] w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[146px]"
+                          className="flex h-12 min-w-[146px] w-full max-sm:h-10 max-sm:min-w-0 max-sm:gap-2 max-sm:px-3 max-[359px]:[&>span>svg]:hidden items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[146px]"
                         >
                           <span className="flex items-center gap-2.5">
                             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4 shrink-0 text-white/60">
@@ -2619,7 +2622,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                       </div>
                     </div>
                   ) : activeTab === "conquistas" ? (
-                    <div ref={activityFiltersRef} className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row md:shrink-0">
+                    <div ref={activityFiltersRef} id="activity-mobile-filters" className={`grid w-full grid-cols-2 gap-2 max-sm:col-span-2 sm:flex sm:w-auto sm:flex-row md:shrink-0 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                       <div className="relative">
                         <button
                           type="button"
@@ -2627,7 +2630,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                           aria-label="Filtrar conquistas por mês"
                           aria-haspopup="listbox"
                           aria-expanded={openActivityFilter === "achievement-month"}
-                          className="flex h-12 min-w-[122px] w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[122px]"
+                          className="flex h-12 min-w-[122px] w-full max-sm:h-10 max-sm:min-w-0 max-sm:gap-2 max-sm:px-3 max-[359px]:[&>span>svg]:hidden items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[122px]"
                         >
                           <span className="flex items-center gap-2.5">
                             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4 shrink-0 text-white/60">
@@ -2679,7 +2682,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                           aria-label="Filtrar conquistas por plataforma"
                           aria-haspopup="listbox"
                           aria-expanded={openActivityFilter === "achievement-platform"}
-                          className="flex h-12 min-w-[146px] w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[146px]"
+                          className="flex h-12 min-w-[146px] w-full max-sm:h-10 max-sm:min-w-0 max-sm:gap-2 max-sm:px-3 max-[359px]:[&>span>svg]:hidden items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[146px]"
                         >
                           <span className="flex items-center gap-2.5">
                             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4 shrink-0 text-white/60">
@@ -2724,7 +2727,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                       </div>
                     </div>
                   ) : (
-                    <div ref={activityFiltersRef} className="grid w-full grid-cols-2 gap-2 sm:flex sm:w-auto sm:flex-row md:shrink-0">
+                    <div ref={activityFiltersRef} id="activity-mobile-filters" className={`grid w-full grid-cols-2 gap-2 max-sm:col-span-2 sm:flex sm:w-auto sm:flex-row md:shrink-0 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                       <div className="relative">
                         <button
                           type="button"
@@ -2732,7 +2735,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                           aria-label="Filtrar atividades por mês"
                           aria-haspopup="listbox"
                           aria-expanded={openActivityFilter === "game-month"}
-                          className="flex h-12 min-w-[122px] w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[122px]"
+                          className="flex h-12 min-w-[122px] w-full max-sm:h-10 max-sm:min-w-0 max-sm:gap-2 max-sm:px-3 max-[359px]:[&>span>svg]:hidden items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[122px]"
                         >
                           <span className="flex items-center gap-2.5">
                             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4 shrink-0 text-white/60">
@@ -2784,7 +2787,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                           aria-label="Filtrar atividades por plataforma"
                           aria-haspopup="listbox"
                           aria-expanded={openActivityFilter === "game-platform"}
-                          className="flex h-12 min-w-[146px] w-full items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[146px]"
+                          className="flex h-12 min-w-[146px] w-full max-sm:h-10 max-sm:min-w-0 max-sm:gap-2 max-sm:px-3 max-[359px]:[&>span>svg]:hidden items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.025] px-3.5 text-[12px] font-bold text-white/80 transition hover:border-white/20 hover:bg-white/[0.04] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500/25 sm:w-[146px]"
                         >
                           <span className="flex items-center gap-2.5">
                             <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" className="h-4 w-4 shrink-0 text-white/60">
@@ -2833,7 +2836,8 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
 
                 {activeTab === "jogos" && (
                   <div className="px-3 pb-3">
-                    <p className="mb-2 px-1 text-[12px] font-black uppercase tracking-[0.16em] text-white/65">
+                    {/* No celular com filtros recolhidos, este título já aparece acima da busca. */}
+                    <p className={`mb-2 px-1 text-[12px] font-black uppercase tracking-[0.16em] text-white/65 ${mobileFiltersOpen ? "" : "max-sm:hidden"}`}>
                       Atividades recentes
                     </p>
 
@@ -3108,6 +3112,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
 
                   <SummaryFlame className="h-[18px] w-[18px] text-red-500" />
                 </div>
+                <p className="mt-1 pl-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-white/45">Últimos 60 dias</p>
 
                 <div className="mt-3 space-y-3.5">
                   {[
@@ -3166,6 +3171,7 @@ export default function AtividadeClient({ adminSession }: { adminSession: boolea
                   <span className="h-5 w-0.5 rounded-full bg-red-500" />
                   DISTRIBUIÇÃO DE TEMPO
                 </h2>
+                <p className="mt-1 pl-2.5 text-[11px] font-bold uppercase tracking-[0.12em] text-white/45">Últimos 60 dias</p>
 
                 <div className="mt-4 flex items-center gap-4">
                   <div
