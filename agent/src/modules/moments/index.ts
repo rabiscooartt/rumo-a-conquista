@@ -118,8 +118,9 @@ export function momentsModule(options: { now?: () => number } = {}): AgentModule
         await cache.ensureFresh(catalogDirty);
         catalogDirty = false;
         const done = registeredHere(slug);
+        // Na versão não oficial, as conquistas online não entram nas sugestões.
         return cache
-          .forGame(slug)
+          .counted(slug)
           .filter((a) => !a.completed && !done.has(a.id))
           .map((a) => ({ id: a.id, title: a.title, description: a.description, isCustom: a.isCustom, image: a.image }));
       };

@@ -31,6 +31,10 @@ type IncomingAchievement = {
   isCustom?: boolean;
   isHidden?: boolean;
   hidden?: boolean;
+  /** Exige jogo online (fica fora da Maestria na versão não oficial). */
+  isOnline?: boolean;
+  /** Conquista secreta: o nome não aparece no modo sem spoiler. */
+  isSecret?: boolean;
 };
 
 const OWNER_KEY = "default";
@@ -199,6 +203,8 @@ type DatabaseAchievementRow = {
   sort_order: number;
   is_custom: boolean;
   is_hidden: boolean;
+  is_online: boolean;
+  is_secret: boolean;
   source: string | null;
   external_id: string | null;
   official_image: string | null;
@@ -561,7 +567,8 @@ function buildGameData(game: GamePayload) {
 function buildAchievementDefinition(
   achievement: IncomingAchievement,
   index: number,
-  gameSlug: string
+  gameSlug: string,
+  existing?: Pick<DatabaseAchievementRow, "is_online" | "is_secret">
 ) {
   const legacyId = legacyIdFor(achievement, index);
   const title = normalizeText(
@@ -584,6 +591,11 @@ function buildAchievementDefinition(
     is_custom: achievement.isCustom === true,
     is_hidden:
       achievement.isHidden === true || achievement.hidden === true,
+    // Sem o campo no payload (outras telas), mantém o valor já gravado.
+    is_online:
+      typeof achievement.isOnline === "boolean" ? achievement.isOnline : existing?.is_online === true,
+    is_secret:
+      typeof achievement.isSecret === "boolean" ? achievement.isSecret : existing?.is_secret === true,
   };
 }
 
@@ -650,7 +662,7 @@ async function prepareAchievements(
   const { data: existingData, error: existingError } = await client
     .from("achievements")
     .select(
-      "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, source, external_id, official_image"
+      "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, source, external_id, official_image"
     )
     .eq("game_slug", gameSlug)
     .order("sort_order", { ascending: true });
@@ -735,7 +747,12 @@ async function prepareAchievements(
 
   // Agora salvamos somente o conjunto único e atualizado.
   const definitions = uniqueIncoming.map((achievement, index) =>
-    buildAchievementDefinition(achievement, index, gameSlug)
+    buildAchievementDefinition(
+      achievement,
+      index,
+      gameSlug,
+      existingRows.find((row) => row.legacy_id === legacyIdFor(achievement, index))
+    )
   );
 
   return { idsToDelete: [...idsToDelete], uniqueIncoming, definitions };
@@ -871,6 +888,8 @@ function normalizeAchievementFromDatabase(
       progress?.image_override || achievement.image || "",
     isCustom: achievement.is_custom,
     isHidden: achievement.is_hidden,
+    isOnline: achievement.is_online === true,
+    isSecret: achievement.is_secret === true,
     source: achievement.source ?? "manual",
     externalId: achievement.external_id ?? undefined,
     officialImage:
@@ -930,6 +949,8 @@ async function fetchEnrichedGame(
         sort_order,
         is_custom,
         is_hidden,
+        is_online,
+        is_secret,
         source,
         external_id,
         official_image
@@ -1175,6 +1196,8 @@ export async function GET(request: NextRequest) {
         sort_order,
         is_custom,
         is_hidden,
+        is_online,
+        is_secret,
         source,
         external_id,
         official_image

@@ -13,6 +13,7 @@ import GameAchievementsPanel, {
 } from "@/components/GameAchievementsPanel";
 import type { ReviewInput } from "@/components/GameReviewPanel";
 import { inferPrimaryGenre } from "@/lib/gameGenres";
+import { countsInVersion } from "@/lib/achievements/version";
 import { homeImageSrc, largeImageSrc, lightImageCandidates } from "@/lib/homeImages";
 import { getTrophyRank, TROPHY_META as SHARED_TROPHY_META } from "@/lib/trophyRanks";
 
@@ -28,6 +29,8 @@ export type GamePageShellInput = {
   status: string;
   currentObjective?: string;
   objective?: string;
+  /** Versão em que o jogo é jogado; na não oficial, as conquistas online não contam. */
+  achievementVersion?: "official" | "unofficial";
   achievementsList: AchievementInput[];
   achievementsSource?: "supabase" | "base";
   review?: ReviewInput;
@@ -269,6 +272,9 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
   }, [game.title, game.platform]);
 
   const achievements = Array.isArray(game.achievementsList) ? game.achievementsList : [];
+  const countedAchievements = achievements.filter((achievement) =>
+    countsInVersion(achievement, game.achievementVersion)
+  );
   const resolvedFirstJourney = game.firstJourney
   const journeyIdList = Array.isArray(resolvedFirstJourney?.achievementIds)
     ? resolvedFirstJourney.achievementIds.map((id) => String(id).trim()).filter(Boolean)
@@ -285,14 +291,14 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
   };
   const completedCount = useMemo(
     () =>
-      achievements.filter(
+      countedAchievements.filter(
         (achievement) =>
           ["completed", "concluido", "concluida"].includes(normalizeText(achievement.status)) ||
           isJourneySelected(achievement)
       ).length,
-    [achievements, journeyIdList]
+    [countedAchievements, journeyIdList]
   );
-  const totalCount = achievements.length;
+  const totalCount = countedAchievements.length;
   const progress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
 
   const review = game.review;
@@ -769,6 +775,7 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
                       youtubePlaylistUrl={game.youtubePlaylistUrl}
                       achievementMeta={resolvedFirstJourney?.achievementMeta}
                       finalBadge={game.finalBadge}
+                      achievementVersion={game.achievementVersion}
                       onStatesChange={setManualStates}
                     />
                   </section>

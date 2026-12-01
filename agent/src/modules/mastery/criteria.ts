@@ -1,4 +1,4 @@
-import type { SiteAchievement, SiteGameMeta } from "../achievements/siteAchievements.ts";
+import { countsInVersion, type SiteAchievement, type SiteGameMeta } from "../achievements/siteAchievements.ts";
 
 /*
  * Critério de conclusão integral — o mesmo do site (components/GameAchievementsPanel.tsx,
@@ -8,6 +8,7 @@ import type { SiteAchievement, SiteGameMeta } from "../achievements/siteAchievem
  *  - concluída: progresso "completed" ou escolhida numa Jornada de Estreia concluída
  *    (id igual, ou id em slug terminando com o título em slug);
  *  - Maestria: há ao menos uma elegível e todas estão concluídas.
+ *  - versão não oficial (Parte D): as conquistas online ficam fora do conjunto elegível;
  * Nada é inventado: sem dados do jogo ou sem conquistas elegíveis, não há Maestria.
  */
 
@@ -49,12 +50,13 @@ function journeySelected(achievement: SiteAchievement, journeyIds: string[]) {
  */
 export function evaluateMastery(
   achievements: SiteAchievement[],
-  game: Pick<SiteGameMeta, "journeyIds">,
+  game: Pick<SiteGameMeta, "journeyIds" | "achievementVersion">,
   options: { assumeLocked?: string } = {},
 ): MasteryEvaluation {
   const seen = new Set<string>();
   const eligible: SiteAchievement[] = [];
   for (const achievement of achievements) {
+    if (!countsInVersion(achievement, game.achievementVersion)) continue;
     const key = titleKey(achievement.title);
     if (!key || seen.has(key)) continue;
     seen.add(key);

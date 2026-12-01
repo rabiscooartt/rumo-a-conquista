@@ -9,6 +9,7 @@ import {
   formatAchievementDescription,
 } from "@/lib/useSiteGames";
 import TrophyIcon from "@/components/TrophyIcon";
+import { suggestsOnline } from "@/lib/achievements/version";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
 type AchievementStatus = "locked" | "progress" | "completed";
@@ -28,6 +29,10 @@ type EditableAchievement = FlexibleAchievementInput & {
   image: string;
   isCustom: boolean;
   isHidden: boolean;
+  /** Exige jogo online: fora do total e da Maestria na versão não oficial. */
+  isOnline: boolean;
+  /** Conquista secreta: o nome não aparece no modo sem spoiler do overlay. */
+  isSecret: boolean;
   isExophase: boolean;
 };
 
@@ -127,6 +132,8 @@ function normalizeAchievements(
       image: readText(achievement.image, ""),
       isCustom: Boolean(achievement.isCustom ?? false),
       isHidden: readBoolean(raw.isHidden ?? raw.hidden, false),
+      isOnline: readBoolean(raw.isOnline, false),
+      isSecret: readBoolean(raw.isSecret, false),
       isExophase: readBoolean(raw.isExophase, false),
     };
   });
@@ -159,6 +166,8 @@ function toSavePayload(achievements: EditableAchievement[]): FlexibleAchievement
         readText(achievement.officialImage, "").trim() || undefined,
       isCustom: Boolean(achievement.isCustom),
       isHidden: Boolean(achievement.isHidden),
+      isOnline: Boolean(achievement.isOnline),
+      isSecret: Boolean(achievement.isSecret),
       isExophase: Boolean(achievement.isExophase),
     };
   });
@@ -321,6 +330,8 @@ export default function NewGameAchievementsEditor({
       image: "",
       isCustom: true,
       isHidden: false,
+      isOnline: false,
+      isSecret: false,
       isExophase: false,
     };
 
@@ -348,6 +359,8 @@ export default function NewGameAchievementsEditor({
         image: "",
         isCustom: true,
         isHidden: false,
+        isOnline: false,
+        isSecret: false,
         isExophase: false,
       }));
 
@@ -545,6 +558,8 @@ export default function NewGameAchievementsEditor({
                         <TrophyIcon rank={achievement.difficulty} className="inline-block h-4 w-4 align-middle" />
                         {achievement.isExophase ? " • Exophase" : ""}
                         {achievement.isHidden ? " • Oculta" : ""}
+                        {achievement.isOnline ? " • Online" : ""}
+                        {achievement.isSecret ? " • Secreta" : ""}
                         {isJourneyAchievement ? " • Jornada de Estreia" : ""}
                         {hasManualRecord ? " • Registro manual" : ""}
                       </p>
@@ -619,6 +634,9 @@ export default function NewGameAchievementsEditor({
                             </>
                           )}
                           {achievement.isHidden && <span className="rounded-full border border-yellow-400/30 bg-yellow-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-yellow-200">Oculta</span>}
+                          {achievement.isOnline && <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200">Online</span>}
+                          {!achievement.isOnline && suggestsOnline(achievement) && <span title="A descrição sugere uma conquista online. Confirme no botão Online." className="rounded-full border border-dashed border-sky-400/30 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200/70">Parece online?</span>}
+                          {achievement.isSecret && <span className="rounded-full border border-fuchsia-400/30 bg-fuchsia-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-fuchsia-200">Secreta</span>}
                           {achievement.isExophase && <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-violet-200">Exophase</span>}
                         </div>
                       </div>
@@ -637,6 +655,8 @@ export default function NewGameAchievementsEditor({
                         )}
                         <button type="button" onClick={() => setMinimized((current) => ({ ...current, [achievement.id]: true }))} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-black text-white/50">− Minimizar</button>
                         <button type="button" onClick={() => updateAchievement(achievement.id, { isHidden: !achievement.isHidden })} className="rounded-xl border border-cyan-400/25 bg-cyan-500/[0.06] px-3 py-2 text-xs font-black text-cyan-200">{achievement.isHidden ? "🙈 Oculta" : "👁️ Visível"}</button>
+                        <button type="button" title="Exige jogo online. Na versão não oficial, fica fora do total e da Maestria." onClick={() => updateAchievement(achievement.id, { isOnline: !achievement.isOnline })} className="rounded-xl border border-sky-400/25 bg-sky-500/[0.06] px-3 py-2 text-xs font-black text-sky-200">{achievement.isOnline ? "✓ Online" : "Online"}</button>
+                        <button type="button" title="Secreta: no modo sem spoiler, o nome não aparece no alerta." onClick={() => updateAchievement(achievement.id, { isSecret: !achievement.isSecret })} className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.06] px-3 py-2 text-xs font-black text-fuchsia-200">{achievement.isSecret ? "✓ Secreta" : "Secreta"}</button>
                         <button type="button" onClick={() => void toggleExophase(achievement.id)} className="rounded-xl border border-violet-400/25 bg-violet-500/[0.06] px-3 py-2 text-xs font-black text-violet-200">{achievement.isExophase ? "✓ Exophase" : "Exophase"}</button>
                         <button type="button" onClick={() => void removeAchievement(achievement.id)} className="rounded-xl border border-red-500/25 bg-red-500/[0.06] px-3 py-2 text-xs font-black text-red-200">Remover</button>
                       </div>

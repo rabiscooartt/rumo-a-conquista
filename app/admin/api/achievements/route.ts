@@ -23,7 +23,19 @@ type IncomingAchievement = {
   isCustom?: boolean;
   isHidden?: boolean;
   hidden?: boolean;
+  isOnline?: boolean;
+  isSecret?: boolean;
 };
+
+function onlineSecretFor(
+  achievement: { isOnline?: boolean; isSecret?: boolean },
+  existing?: { is_online?: boolean | null; is_secret?: boolean | null }
+) {
+  return {
+    is_online: typeof achievement.isOnline === "boolean" ? achievement.isOnline : existing?.is_online === true,
+    is_secret: typeof achievement.isSecret === "boolean" ? achievement.isSecret : existing?.is_secret === true,
+  };
+}
 
 const validRanks = new Set(["Bronze", "Prata", "Ouro", "Diamante"]);
 const validStatuses = new Set(["locked", "progress", "completed"]);
@@ -102,7 +114,7 @@ export async function PUT(request: NextRequest) {
 
     const { data: existingRows, error: existingError } = await client
       .from("achievements")
-      .select("id, legacy_id, title, is_custom, sort_order")
+      .select("id, legacy_id, title, is_custom, sort_order, is_online, is_secret")
       .eq("game_slug", gameSlug)
       .order("sort_order", { ascending: true });
 
@@ -167,6 +179,8 @@ export async function PUT(request: NextRequest) {
       sort_order: index,
       is_custom: achievement.isCustom === true,
       is_hidden: achievement.isHidden === true || achievement.hidden === true,
+      // Sem o campo no payload, mantém o valor já gravado.
+      ...onlineSecretFor(achievement, existingRows?.find((row) => row.legacy_id === legacyIdFor(achievement, index))),
     }));
 
     // Auditoria das imagens: intenção antes da primeira escrita, confirmação só pela releitura.

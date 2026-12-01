@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useSiteAchievements } from "@/lib/useSiteAchievements";
 import { homeImageSrc } from "@/lib/homeImages";
 import type { SiteAchievement } from "@/lib/achievements/types";
+import { countsInVersion, type AchievementVersion } from "@/lib/achievements/version";
 import { formatAchievementDescription, formatAchievementTitle } from "@/lib/useSiteGames";
 // Resolução das imagens das conquistas: fonte única, compartilhada com o inventário do ciclo de vida.
 import {
@@ -31,6 +32,8 @@ export type AchievementInput = {
   isCustom?: boolean;
   isHidden?: boolean;
   hidden?: boolean;
+  isOnline?: boolean;
+  isSecret?: boolean;
 };
 
 export type ManualAchievementState = {
@@ -77,6 +80,8 @@ type GameAchievementsPanelProps = {
     title?: string;
     achievementsList?: AchievementInput[];
   };
+  /** Na versão não oficial, as conquistas online ficam fora do total e da Maestria. */
+  achievementVersion?: AchievementVersion;
   [key: string]: unknown;
 };
 
@@ -1060,7 +1065,12 @@ export default function GameAchievementsPanel(
     finalBadge?.description
   );
 
-  const normalCompletedCount = allAchievements.filter((achievement) => {
+  // Conquistas que contam nesta versão do jogo (a não oficial deixa as online de fora).
+  const countedAchievements = allAchievements.filter((achievement) =>
+    countsInVersion(achievement, props.achievementVersion)
+  );
+
+  const normalCompletedCount = countedAchievements.filter((achievement) => {
     const state = manualStates[achievement.title];
     const achievementKey = getAchievementKey(achievement);
     const isJourneySelected =
@@ -1082,8 +1092,8 @@ export default function GameAchievementsPanel(
 
   const masteryUnlocked =
     masteryConfigured &&
-    allAchievements.length > 0 &&
-    normalCompletedCount === allAchievements.length;
+    countedAchievements.length > 0 &&
+    normalCompletedCount === countedAchievements.length;
 
   const masteryEntry = useMemo<AchievementInput | null>(() => {
     if (!masteryConfigured) return null;
@@ -1125,11 +1135,12 @@ export default function GameAchievementsPanel(
 
   const completedCount = normalCompletedCount + (masteryUnlocked ? 1 : 0);
   const displayCompletedCount = journeyPreview ? 0 : completedCount;
-  const displayTotalCount = journeyPreview ? 0 : displayAchievements.length;
+  const countedTotal = countedAchievements.length + (masteryEntry ? 1 : 0);
+  const displayTotalCount = journeyPreview ? 0 : countedTotal;
   const progress =
-    journeyPreview || displayAchievements.length === 0
+    journeyPreview || countedTotal === 0
       ? 0
-      : Math.round((completedCount / displayAchievements.length) * 100);
+      : Math.round((completedCount / countedTotal) * 100);
 
   const filteredAchievements = useMemo(() => {
     const search = normalizeText(achievementSearch).trim();

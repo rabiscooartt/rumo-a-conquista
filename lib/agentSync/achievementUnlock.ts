@@ -7,7 +7,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 
 export const AGENT_TOKEN_HEADER = "authorization";
 const MAX_BODY_BYTES = 16 * 1024;
-const MIN_TOKEN_LENGTH = 32;
+export const MIN_TOKEN_LENGTH = 32;
 const SITE_TIME_ZONE = "America/Sao_Paulo";
 
 /**
@@ -78,7 +78,7 @@ function json(status: number, result: SyncResult, body: Record<string, unknown> 
   });
 }
 
-function tokensMatch(given: string, expected: string) {
+export function tokensMatch(given: string, expected: string) {
   const a = createHash("sha256").update(given).digest();
   const b = createHash("sha256").update(expected).digest();
   return timingSafeEqual(a, b);

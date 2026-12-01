@@ -1,5 +1,6 @@
 import "server-only";
 
+import { normalizeAchievementVersion } from "@/lib/achievements/version";
 import { loadBacklogOrders } from "@/lib/backlogOrder";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 
@@ -57,7 +58,7 @@ async function loadAchievementsBySlug(
   const { data, error } = await client
     .from("achievements")
     .select(
-      "game_slug, id, legacy_id, title, description, trophy, rank, image, source, external_id, official_image, sort_order, is_custom, is_hidden, achievement_progress(status, earned_at, rank_override, image_override)"
+      "game_slug, id, legacy_id, title, description, trophy, rank, image, source, external_id, official_image, sort_order, is_custom, is_hidden, is_online, is_secret, achievement_progress(status, earned_at, rank_override, image_override)"
     )
     .in("game_slug", slugs)
     .eq("achievement_progress.owner_key", OWNER_KEY)
@@ -80,7 +81,7 @@ export async function loadPublicCatalog({
   const { data, error } = await client
     .from("games")
     .select(
-      "slug, title, subtitle, status, progress, hours, current_objective, image, card_image, platform, genres, final_badge, emblem, trophies, review, manual_total_played_minutes, is_hidden, is_deleted, created_at, updated_at"
+      "slug, title, subtitle, status, progress, hours, current_objective, image, card_image, platform, genres, final_badge, emblem, trophies, review, manual_total_played_minutes, achievement_version, is_hidden, is_deleted, created_at, updated_at"
     )
     .eq("is_deleted", false)
     .eq("is_hidden", false)
@@ -118,6 +119,7 @@ export async function loadPublicCatalog({
     youtubeFirstLiveUrl: reviewText(game.review, "__youtubeFirstLiveUrl"),
     youtubeFirstLiveEpisode: reviewText(game.review, "__youtubeFirstLiveEpisode"),
     manualTotalPlayedMinutes: game.manual_total_played_minutes ?? null,
+    achievementVersion: normalizeAchievementVersion(game.achievement_version),
     createdAt: game.created_at ?? undefined,
     updatedAt: game.updated_at ?? undefined,
     isHidden: false,

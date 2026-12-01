@@ -2,12 +2,41 @@ import { HttpError } from "../../control/controlServer.ts";
 import type { AgentModule } from "../../core/module.ts";
 import { PresenterUnavailableError } from "../alerts/engine.ts";
 import type { AlertsService } from "../alerts/index.ts";
-import { OverlayHub, type OverlayTiming } from "./hub.ts";
+import type { SiteAchievementsCache } from "../achievements/siteAchievements.ts";
+import type { Alert } from "../alerts/alertStore.ts";
+import type { SessionService } from "../session/index.ts";
+import { OverlayHub, toPresentation, type OverlayTiming, type Presentation } from "./hub.ts";
 import { OVERLAY_CSP, OVERLAY_CSS, OVERLAY_HTML, OVERLAY_JS } from "./page.ts";
 
 export const OVERLAY_DEFAULTS = { enterMs: 700, exitMs: 600 };
 /** Maestria: anúncio (enter) + revelação, permanência mínima maior e saída mais lenta. */
 export const MASTERY_TIMING = { enterMs: 2600, minHoldMs: 9000, exitMs: 1000 };
+export const SECRET_NAME = "Conquista secreta";
+
+/**
+ * Modo sem spoiler (Parte D): a conquista sai sem imagem e sem descrição; numa conquista secreta,
+ * o nome também é trocado. A Maestria não muda (não revela nada da história).
+ */
+export function spoilerFreePresentation(base: Presentation, secret: boolean): Presentation {
+  if (base.kind !== "achievement") return base;
+  return { ...base, spoilerFree: true, image: null, description: null, name: secret ? SECRET_NAME : base.name };
+}
+
+type SecretLookup = Pick<SiteAchievementsCache, "byId" | "byExternal" | "customByTitle">;
+
+/** Apresentação do alerta com o modo sem spoiler aplicado, quando ligado para o jogo. */
+export function presentAlert(alert: Alert, session: Pick<SessionService, "spoilerFor"> | undefined, cache: SecretLookup | undefined): Presentation {
+  const base = toPresentation(alert);
+  if (base.kind !== "achievement" || !session?.spoilerFor(alert.gameSlug)) return base;
+  const p = alert.payload as Record<string, unknown>;
+  const id = String(p.achievementId ?? alert.subjectId ?? "");
+  const name = typeof p.name === "string" ? p.name : "";
+  const slug = alert.gameSlug;
+  const found =
+    slug && cache ? (id && (cache.byId(slug, id) ?? cache.byExternal(slug, id))) || (name && cache.customByTitle(slug, name)) || null : null;
+  // Sem como saber se é secreta (fora do catálogo local), esconde o nome por segurança.
+  return spoilerFreePresentation(base, found ? found.isSecret === true : true);
+}
 
 /**
  * Fase 4.3 — primeiro apresentador real: Browser Source do OBS servida pelo agente em
@@ -35,8 +64,11 @@ export function overlayModule(
         holdMs: Math.max(MASTERY_TIMING.minHoldMs, ctx.config.alerts.displayMs),
         ...options.masteryTiming,
       });
+      const present = (alert: Alert) =>
+        presentAlert(alert, ctx.services.get<SessionService>("session"), ctx.services.get<SiteAchievementsCache>("siteAchievements"));
       hub = new OverlayHub({
         log: ctx.log,
+        present,
         timing,
         masteryTiming,
         startTimeoutMs: options.startTimeoutMs,

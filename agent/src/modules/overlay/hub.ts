@@ -9,6 +9,8 @@ export type OverlayTiming = { enterMs: number; holdMs: number; exitMs: number };
 /** Só o que o overlay precisa para desenhar; nada é inventado (campos ausentes ficam null). */
 export type AchievementPresentation = {
   kind: "achievement";
+  /** Modo sem spoiler (Parte D): sem imagem nem descrição; nome escondido nas secretas. */
+  spoilerFree?: boolean;
   name: string | null;
   description: string | null;
   gameTitle: string | null;
@@ -95,6 +97,7 @@ export class OverlayHub implements AlertPresenter {
   private readonly masteryTiming: () => OverlayTiming;
   private readonly onAvailability: (available: boolean) => void;
   private readonly startTimeoutMs: number;
+  private readonly toPresentation: (alert: Alert) => Presentation;
   private active: { nonce: string; started: Deferred; ended: Deferred; label: string } | null = null;
   readonly stats = { presented: 0, failed: 0, tests: 0, lastPresentedAt: null as string | null };
 
@@ -105,7 +108,10 @@ export class OverlayHub implements AlertPresenter {
     masteryTiming?: () => OverlayTiming;
     onAvailability: (available: boolean) => void;
     startTimeoutMs?: number;
+    /** Monta a apresentação do alerta (padrão: toPresentation). Usado pelo modo sem spoiler. */
+    present?: (alert: Alert) => Presentation;
   }) {
+    this.toPresentation = options.present ?? toPresentation;
     this.log = options.log;
     this.timing = options.timing;
     this.masteryTiming = options.masteryTiming ?? options.timing;
@@ -172,7 +178,7 @@ export class OverlayHub implements AlertPresenter {
 
   async present(alert: Alert, ctx: { signal: AbortSignal; started: () => void }) {
     if (this.clients.size === 0) throw new PresenterUnavailableError("Overlay desconectado", 5_000);
-    await this.run(toPresentation(alert), alert.id, ctx);
+    await this.run(this.toPresentation(alert), alert.id, ctx);
     this.stats.presented += 1;
     this.stats.lastPresentedAt = new Date().toISOString();
   }

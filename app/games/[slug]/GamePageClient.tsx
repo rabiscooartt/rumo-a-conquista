@@ -273,6 +273,7 @@ export default function GamePageClient({
       youtubePlaylistUrl: readText(game.youtubePlaylistUrl, ""),
       youtubeFirstLiveUrl: readText(game.youtubeFirstLiveUrl, ""),
       youtubeFirstLiveEpisode: readText(game.youtubeFirstLiveEpisode, ""),
+      achievementVersion: game.achievementVersion,
       achievementsList,
       achievementsSource: (game as { achievementsSource?: "supabase" | "base" }).achievementsSource,
       firstJourney:

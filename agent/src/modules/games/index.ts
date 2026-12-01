@@ -11,6 +11,8 @@ import { normalizeTitle } from "./titles.ts";
 /** O que o módulo de jogos oferece aos outros módulos (ex.: conquistas). */
 export type GamesService = {
   activeSession(): GameSession | null;
+  /** Associa um executável (ex.: "TheSurge.exe") a um jogo do catálogo (mapeamento manual). */
+  mapExe(exeName: string, slug: string): string;
   /** Slug do catálogo associado a uma chave de detecção (ex.: steam:<appid>), se houver. */
   slugForKey(detectionKey: string): string | null;
   /** Jogos do catálogo do site (cópia local), para escolha manual. */
@@ -162,6 +164,13 @@ export function gamesModule(options: GamesModuleOptions = {}): AgentModule {
             repo!.setMapping({ detectionKey: remembered, slug: game.slug, title: game.title, origin: "manual" });
           }
           return { session, remembered };
+        },
+        mapExe: (exeName, slug) => {
+          const game = catalog?.bySlug(String(slug ?? "").trim());
+          if (!game) throw new HttpError(404, `Jogo "${slug}" não está no catálogo do site`);
+          const key = `exe:${String(exeName).trim().toLowerCase()}`;
+          repo!.setMapping({ detectionKey: key, slug: game.slug, title: game.title, origin: "manual" });
+          return key;
         },
         slugForKey: (key) => {
           const active = sessions?.current();
