@@ -30,7 +30,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 Name: "brazilianportuguese"; MessagesFile: "compiler:Languages\BrazilianPortuguese.isl"
 
 [Tasks]
-Name: "desktopicon"; Description: "Criar atalho na área de trabalho"; Flags: unchecked
+Name: "desktopicon"; Description: "Criar atalho na área de trabalho"
 Name: "startup"; Description: "Iniciar com o Windows (minimizado na bandeja)"; Flags: unchecked
 
 [Files]
