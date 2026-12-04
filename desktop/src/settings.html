@@ -8,7 +8,50 @@
 </head>
 <body>
 <main>
+  <div class="top"><button type="button" class="secondary" id="backToMain">← Voltar ao painel</button></div>
   <h1>Configurações</h1>
+  <div class="banner" id="setupBanner" hidden>
+    <p><b>Primeira configuração.</b> Veio de uma formatação ou de outro computador? Restaure o seu backup em <b>Backup e restauração</b> (traz jogos, histórico e credenciais). Instalação nova: informe a senha do OBS e o token do site em <b>Integrações</b>. Dá para pular e fazer depois.</p>
+    <div class="row"><button type="button" class="secondary" id="setupSkip">Pular por agora</button></div>
+  </div>
+  <section>
+    <h2>Integrações</h2>
+    <h3>OBS Studio</h3>
+    <p class="msg" id="obsInfo"></p>
+    <div class="field"><span>Senha do servidor WebSocket do OBS</span>
+      <div class="row"><input type="password" id="obsPassword" autocomplete="off" placeholder="Digite para trocar"><button type="button" id="obsSave">Salvar e testar</button></div>
+      <small>No OBS: Ferramentas → Configurações do servidor WebSocket → Mostrar informações de conexão. A senha fica guardada protegida pelo Windows e não aparece de novo aqui.</small>
+    </div>
+    <p class="msg" id="obsMsg" role="status"></p>
+    <h3>Site</h3>
+    <p class="msg" id="siteInfo"></p>
+    <div class="field"><span>Token do agente</span>
+      <div class="row"><input type="password" id="siteToken" autocomplete="off" placeholder="Cole para trocar"><button type="button" id="siteSave">Testar e salvar</button></div>
+      <small>Só é salvo se o site aceitar. Fica protegido pelo Windows e não aparece de novo aqui.</small>
+    </div>
+    <p class="msg" id="siteMsg" role="status"></p>
+    <div class="row space"><button type="button" class="secondary" id="testAll">Testar conexões</button></div>
+  </section>
+  <section>
+    <h2>Backup e restauração</h2>
+    <h3>Criar backup</h3>
+    <p class="note">Leva jogos, mapeamentos, histórico, configurações, senha do OBS e token do site, tudo criptografado com a senha abaixo. Guarde o arquivo fora do computador (pendrive, nuvem). Sem a senha, o backup não abre.</p>
+    <div class="field"><span>Senha do backup (mínimo 8 caracteres)</span><input type="password" id="bkPass" autocomplete="new-password"></div>
+    <div class="field"><span>Repita a senha</span><input type="password" id="bkPass2" autocomplete="new-password"></div>
+    <div class="row space"><button type="button" id="bkCreate">Criar backup…</button></div>
+    <p class="msg" id="bkMsg" role="status"></p>
+    <h3>Restaurar backup</h3>
+    <p class="note">Substitui os dados atuais pelos do backup. Antes, os dados atuais são copiados para uma pasta de segurança ao lado da pasta de dados.</p>
+    <div class="field"><span>Arquivo</span><div class="row"><input id="rsFile" readonly placeholder="Nenhum arquivo escolhido"><button type="button" class="secondary" id="rsPick">Escolher…</button></div></div>
+    <div class="field"><span>Senha do backup</span><input type="password" id="rsPass" autocomplete="off"></div>
+    <div class="row space"><button type="button" id="rsOpen">Abrir e conferir</button></div>
+    <div id="rsConfirm" hidden>
+      <p class="msg" id="rsInfo"></p>
+      <ul class="summary" id="rsSummary"></ul>
+      <div class="row space"><button type="button" id="rsDo">Restaurar agora</button><button type="button" class="secondary" id="rsCancel">Cancelar</button></div>
+    </div>
+    <p class="msg" id="rsMsg" role="status"></p>
+  </section>
   <section>
     <h2>Aplicativo</h2>
     <div class="field"><span>Atalho de captura ("Marcar momento")</span>
@@ -43,7 +86,7 @@
   <section>
     <h2>Agente</h2>
     <div id="fields"></div>
-    <p class="note">Senha do OBS e token do site não aparecem aqui e não são alterados.</p>
+    <p class="note">Senha do OBS e token do site ficam em Integrações.</p>
   </section>
   <div class="actions">
     <button id="save">Salvar</button>
@@ -52,5 +95,6 @@
   <p class="foot" id="dataDir"></p>
 </main>
 <script src="./settings.js"></script>
+<script src="./settings-integrations.js"></script>
 </body>
 </html>

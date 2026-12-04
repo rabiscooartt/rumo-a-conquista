@@ -1,16 +1,21 @@
 // Aplicativo Rumo à Conquista — Parte A do plano de captura híbrida.
 // Casca de desktop sobre o agente atual: bandeja, janela principal (o painel servido pelo agente),
 // configurações, atalho global "Marcar momento" e início com o Windows.
-import { app, BrowserWindow, ipcMain, Menu, Notification, shell, Tray } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, shell, Tray } from "electron";
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { iconPng, loadTrophy, trayImage, windowImage } from "./app-icons.js";
 import { Indicator } from "./indicator-window.js";
 import { GlobalHotkey, momentSoundWav } from "./hotkey.js";
 import { AgentSupervisor } from "./supervisor.js";
 import { CONFIG_FIELDS, readAgentConfig, validateSettings, writeAgentConfig } from "./settings-store.js";
+import { migrateSecretsFromConfig, readSecrets, secretsEnv, secretsStatus, updateSecrets, writeSecrets } from "./secrets.js";
+import { BACKUP_EXTENSION, BackupError, collectPayload, inspectBackup, restoreBackup, rollback, writeBackupFile } from "./backup.js";
+import { detectObs } from "./obs-detect.js";
+import { testSiteToken, waitObsConnection } from "./integrations.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const APP_NAME = "Rumo à Conquista";
@@ -55,7 +60,8 @@ function writeDesktopSettings(settings) {
 
 let tray = null;
 let mainWindow = null;
-let settingsWindow = null;
+/** A janela principal está mostrando as Configurações (não troca para o painel sozinha). */
+let mainShowsSettings = false;
 let supervisor = null;
 let overall = "idle";
 let lastGame = null;
@@ -86,12 +92,21 @@ function log(message) {
 async function boot() {
   await app.whenReady();
   mkdirSync(dataDir(), { recursive: true });
+  // Senha do OBS e token do site saem do config.json (texto aberto) para o cofre do Windows.
+  try {
+    const moved = migrateSecretsFromConfig(dataDir(), safeStorage);
+    if (moved.migrated.length) log(`Credenciais movidas para o cofre do Windows: ${moved.migrated.length}`);
+    else if (moved.skipped) log(`Credenciais mantidas no config.json: ${moved.skipped}`);
+  } catch (error) {
+    log(`Migração das credenciais falhou; config.json mantido: ${error.message}`);
+  }
 
   supervisor = new AgentSupervisor({
     agentDir: agentDir(),
     dataDir: dataDir(),
     nodeExecutable: process.execPath,
     log,
+    env: () => secretsEnv(dataDir(), safeStorage),
     onChange: () => {
       refreshTray();
       if (mainWindow && !mainWindow.isDestroyed()) loadMain();
@@ -125,6 +140,9 @@ async function boot() {
   await supervisor.ensure();
   setInterval(() => void pollState(), 5_000).unref?.();
   void pollState();
+
+  // Primeira abertura sem token do site (instalação nova ou Windows formatado): assistente.
+  if (needsSetup()) showSettings({ setup: true });
 
   // Sempre inicia minimizado na bandeja (a janela abre pelo ícone da bandeja ou abrindo o app de
   // novo). Aberto à mão, avisa onde está; iniciado com o Windows (--hidden), fica em silêncio.
@@ -313,16 +331,19 @@ const WAITING_PAGE = (message) =>
 
 let mainPath = "/modules/dock/";
 function loadMain() {
+  if (mainShowsSettings) return;
   const base = supervisor.baseUrl();
   const ready = base && (supervisor.state === "running" || supervisor.state === "attached");
   const target = ready ? `${base}${mainPath}` : WAITING_PAGE(STATE_LABEL[supervisor.state] ?? "Aguardando o agente…");
   if (mainWindow.webContents.getURL() !== target) void mainWindow.loadURL(target);
 }
 
-function showMain(path) {
+function showMain(path, { keepSettings = false } = {}) {
   if (path) mainPath = path;
+  const leaveSettings = mainShowsSettings && !keepSettings;
+  if (leaveSettings) mainShowsSettings = false;
   if (mainWindow && !mainWindow.isDestroyed()) {
-    if (path) loadMain();
+    if (path || leaveSettings) loadMain();
     mainWindow.show();
     mainWindow.focus();
     return;
@@ -343,7 +364,8 @@ function showMain(path) {
     return { action: "deny" };
   });
   mainWindow.webContents.on("will-navigate", (event, url) => {
-    if (!url.startsWith("http://127.0.0.1:") && !url.startsWith("data:")) event.preventDefault();
+    if (!url.startsWith("http://127.0.0.1:") && !url.startsWith("data:")) return event.preventDefault();
+    mainShowsSettings = false; // link do painel: saiu das Configurações
   });
   // Fechar a janela só esconde: o aplicativo continua na bandeja.
   mainWindow.on("close", (event) => {
@@ -355,24 +377,22 @@ function showMain(path) {
   loadMain();
 }
 
-function showSettings() {
-  if (settingsWindow && !settingsWindow.isDestroyed()) return settingsWindow.focus();
-  settingsWindow = new BrowserWindow({
-    width: 560,
-    height: 720,
-    title: `${APP_NAME} — Configurações`,
-    icon: appIcon(),
-    backgroundColor: "#0b0c10",
-    autoHideMenuBar: true,
-    webPreferences: { contextIsolation: true, sandbox: true, nodeIntegration: false, preload: join(here, "preload.cjs") },
-  });
-  void settingsWindow.loadFile(join(here, "settings.html"));
+function needsSetup() {
+  return !readDesktopSettings().setupDone && !secretsStatus(dataDir(), safeStorage).siteAgentToken;
+}
+
+/** Configurações abrem dentro da janela principal (botão "Voltar ao painel" no topo). */
+function showSettings({ setup = false } = {}) {
+  showMain(undefined, { keepSettings: true });
+  mainShowsSettings = true;
+  void mainWindow.loadFile(join(here, "settings.html"), setup ? { query: { setup: "1" } } : undefined);
 }
 
 function registerIpc() {
   // Janela principal: linha "Atalho de captura" com botão para trocar.
   ipcMain.handle("app:hotkey", () => ({ hotkey: readDesktopSettings().hotkey || "", error: hotkeyError }));
   ipcMain.handle("app:open-settings", () => void showSettings());
+  ipcMain.handle("app:back-to-main", () => void showMain());
   ipcMain.handle("app:pick-exe", async () => {
     const { dialog } = await import("electron");
     const result = await dialog.showOpenDialog(mainWindow, { title: "Escolha o .exe do jogo", properties: ["openFile"], filters: [{ name: "Jogos (.exe)", extensions: ["exe"] }] });
@@ -405,9 +425,9 @@ function registerIpc() {
     }
     return { ok: true, restarted: changed, hotkeyError };
   });
-  ipcMain.handle("settings:pick-folder", async () => {
-    const { dialog } = await import("electron");
-    const result = await dialog.showOpenDialog(settingsWindow, { properties: ["openDirectory", "createDirectory"] });
+  registerIntegrationsIpc();
+  ipcMain.handle("settings:pick-folder", async (_event) => {
+    const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(_event.sender), { properties: ["openDirectory", "createDirectory"] });
     return result.canceled ? null : result.filePaths[0];
   });
 }
@@ -423,3 +443,192 @@ async function quit() {
 }
 
 app.on("will-quit", () => hotkey.stop());
+
+// ---------------------------------------------------------------------------------------------
+// Integrações (OBS, site) e Backup e restauração. Credenciais nunca voltam para a janela.
+const DEFAULT_SITE_URL = "https://rumo-a-conquista.vercel.app";
+function siteUrl() {
+  try {
+    return JSON.parse(readFileSync(join(dataDir(), "config.json"), "utf8")).siteUrl || DEFAULT_SITE_URL;
+  } catch {
+    return DEFAULT_SITE_URL;
+  }
+}
+const agentStatus = () => supervisor.request("GET", "/status");
+/** Backups abertos (já conferidos) aguardando confirmação: id → conteúdo. Somem em 10 min. */
+const pendingRestores = new Map();
+const problem = (error) => ({ ok: false, problems: [error instanceof BackupError ? error.message : `Erro: ${error.message}`] });
+
+/** Versão de banco que este agente entende (backup de versão mais nova é recusado). */
+let maxSchemaCache;
+function maxSchemaSupported() {
+  if (maxSchemaCache !== undefined) return maxSchemaCache;
+  try {
+    // O agente é TypeScript executado pelo Node do Electron; lê a versão do mesmo jeito.
+    const url = pathToFileURL(join(agentDir(), "src", "store", "database.ts")).href;
+    const out = execFileSync(process.execPath, ["-e", `import(${JSON.stringify(url)}).then((m) => console.log(m.SCHEMA_VERSION))`], {
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+      encoding: "utf8",
+      windowsHide: true,
+      timeout: 15_000,
+    });
+    const n = Number.parseInt(out.trim().split(/\s+/).pop(), 10);
+    maxSchemaCache = Number.isInteger(n) ? n : null;
+  } catch (error) {
+    log(`Versão do banco do agente não lida: ${error.message}`);
+    maxSchemaCache = null;
+  }
+  return maxSchemaCache;
+}
+
+function markSetupDone() {
+  const d = readDesktopSettings();
+  if (!d.setupDone) writeDesktopSettings({ ...d, setupDone: true });
+}
+
+function registerIntegrationsIpc() {
+  ipcMain.handle("integrations:status", async () => {
+    let connections = null;
+    try {
+      const status = await agentStatus();
+      connections = Object.fromEntries(
+        (status.connections ?? []).map((c) => [c.name, { state: c.state, lastError: c.lastError ?? null, detail: c.detail ?? null }]),
+      );
+    } catch {
+      // agente fora do ar: a tela mostra isso
+    }
+    return {
+      obs: detectObs(),
+      credentials: secretsStatus(dataDir(), safeStorage),
+      encryption: safeStorage.isEncryptionAvailable(),
+      agent: supervisor.state,
+      connections,
+      siteUrl: siteUrl(),
+      setupDone: Boolean(readDesktopSettings().setupDone),
+    };
+  });
+
+  ipcMain.handle("integrations:save-obs-password", async (_event, password) => {
+    const value = typeof password === "string" ? password : "";
+    if (value.length > 512) return { ok: false, problems: ["Senha longa demais."] };
+    try {
+      updateSecrets(dataDir(), safeStorage, { obsPassword: value });
+    } catch (error) {
+      return problem(error);
+    }
+    log("Senha do OBS atualizada no cofre");
+    if (!(await supervisor.restart())) return { ok: false, problems: ["O agente não voltou depois da troca da senha."] };
+    return waitObsConnection(agentStatus);
+  });
+
+  ipcMain.handle("integrations:save-site-token", async (_event, token) => {
+    const value = String(token ?? "").trim();
+    const test = await testSiteToken(siteUrl(), value);
+    if (!test.ok) return { ok: false, problems: [`${test.message} Nada foi salvo.`] };
+    try {
+      updateSecrets(dataDir(), safeStorage, { siteAgentToken: value });
+    } catch (error) {
+      return problem(error);
+    }
+    log("Token do site atualizado no cofre");
+    if (!(await supervisor.restart())) return { ok: false, problems: ["O agente não voltou depois da troca do token."] };
+    return { ok: true, message: test.message };
+  });
+
+  ipcMain.handle("integrations:test", async () => {
+    const token = readSecrets(dataDir(), safeStorage).values.siteAgentToken;
+    const site = token ? await testSiteToken(siteUrl(), token) : { ok: false, result: "missing", message: "Token do site não configurado." };
+    const obs = await waitObsConnection(agentStatus, { timeoutMs: 3_000 });
+    return { site, obs };
+  });
+
+  ipcMain.handle("setup:finish", () => {
+    markSetupDone();
+    return { ok: true };
+  });
+
+  ipcMain.handle("backup:create", async (_event, password) => {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const target = await dialog.showSaveDialog(BrowserWindow.fromWebContents(_event.sender), {
+      title: "Salvar backup do Rumo à Conquista",
+      defaultPath: join(app.getPath("downloads"), `RumoAConquista-backup-${stamp}.${BACKUP_EXTENSION}`),
+      filters: [{ name: "Backup do Rumo à Conquista", extensions: [BACKUP_EXTENSION] }],
+    });
+    if (target.canceled || !target.filePath) return { ok: false, canceled: true };
+    try {
+      const current = readSecrets(dataDir(), safeStorage);
+      const payload = collectPayload({ dataDir: dataDir(), secrets: current.values, appVersion: app.getVersion() });
+      const written = writeBackupFile(target.filePath, payload, String(password ?? ""));
+      log(`Backup criado (${written.size} bytes)`);
+      return { ok: true, path: written.path, size: written.size, summary: payload.manifest.summary, credentials: payload.manifest.credentials };
+    } catch (error) {
+      return problem(error);
+    }
+  });
+
+  ipcMain.handle("backup:pick", async (_event) => {
+    const result = await dialog.showOpenDialog(BrowserWindow.fromWebContents(_event.sender), {
+      title: "Escolha o backup do Rumo à Conquista",
+      properties: ["openFile"],
+      filters: [{ name: "Backup do Rumo à Conquista", extensions: [BACKUP_EXTENSION] }],
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
+
+  ipcMain.handle("backup:inspect", (_event, input) => {
+    try {
+      const { opened, info } = inspectBackup({ file: String(input?.file ?? ""), password: String(input?.password ?? ""), maxSchema: maxSchemaSupported() });
+      const id = randomUUID();
+      pendingRestores.set(id, opened);
+      setTimeout(() => pendingRestores.delete(id), 10 * 60_000).unref?.();
+      return { ok: true, id, info };
+    } catch (error) {
+      return problem(error);
+    }
+  });
+
+  ipcMain.handle("backup:cancel", (_event, id) => {
+    pendingRestores.delete(String(id));
+    return { ok: true };
+  });
+
+  ipcMain.handle("backup:restore", async (_event, id) => {
+    const opened = pendingRestores.get(String(id));
+    if (!opened) return { ok: false, problems: ["Abra o backup de novo (a confirmação expirou)."] };
+    pendingRestores.delete(String(id));
+    log("Restauração de backup: parando o agente");
+    await supervisor.stop({ force: true });
+    // Espera o processo sair de fato (o banco precisa estar fechado antes da troca).
+    for (let i = 0; i < 40 && supervisor.child; i++) await new Promise((r) => setTimeout(r, 250));
+    if (supervisor.child) {
+      await supervisor.restart();
+      return { ok: false, problems: ["O agente não parou a tempo. Nada foi alterado; tente de novo."] };
+    }
+    let restored;
+    try {
+      const current = readSecrets(dataDir(), safeStorage);
+      restored = restoreBackup({
+        dataDir: dataDir(),
+        opened,
+        currentSecrets: current.unreadable ? {} : current.values,
+        writeSecrets: (values) => writeSecrets(dataDir(), safeStorage, values),
+      });
+    } catch (error) {
+      log(`Restauração falhou; dados anteriores mantidos: ${error.message}`);
+      await supervisor.restart();
+      return problem(error);
+    }
+    if (!(await supervisor.restart())) {
+      log("O agente não iniciou com o backup: voltando aos dados anteriores");
+      await supervisor.stop({ force: true });
+      rollback(dataDir(), restored.safetyCopy);
+      await supervisor.restart();
+      return { ok: false, problems: ["O agente não iniciou com os dados do backup. Os dados anteriores foram recolocados."] };
+    }
+    markSetupDone();
+    applyIndicator();
+    await registerHotkey(readDesktopSettings().hotkey);
+    log("Backup restaurado");
+    return { ok: true, safetyCopy: restored.safetyCopy };
+  });
+}

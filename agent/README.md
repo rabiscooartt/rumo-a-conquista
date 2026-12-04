@@ -45,6 +45,41 @@ Variáveis de ambiente (têm prioridade sobre o `config.json`): `RUMO_AGENT_SITE
 **Segurança:** o agente se recusa a iniciar se encontrar uma credencial privilegiada do Supabase
 (JWT service-role ou `sb_secret_*`) na configuração ou no ambiente.
 
+### Credenciais, backup e restauração (aplicativo de desktop)
+
+- **Cofre:** pelo aplicativo, a senha do OBS e o token do site ficam em `secrets.dat`,
+  criptografados pela proteção do usuário do Windows (DPAPI, via `safeStorage` do Electron).
+  Na primeira abertura de uma versão nova, eles saem do `config.json` (onde ficavam em texto
+  aberto) e vão para o cofre. O aplicativo passa as credenciais ao agente por
+  `RUMO_AGENT_OBS_PASSWORD` e `RUMO_AGENT_SITE_TOKEN`. Se você rodar o agente sozinho, pela linha
+  de comando, defina essas variáveis.
+- **Telas:** em **Configurações → Integrações** você vê se o OBS está instalado e conectado
+  (versões do OBS e do WebSocket), troca a senha e testa a conexão, e informa o token do site. O
+  token só é salvo se o site aceitar, e o teste não grava nada no site. As credenciais guardadas
+  nunca voltam para a tela.
+- **Criar backup:** em **Configurações → Backup e restauração**, escolha uma senha (mínimo 8
+  caracteres) e o local do arquivo `.rumobackup`. O backup leva o banco (cópia consistente), o
+  `config.json` sem credenciais, o `desktop.json`, a senha do OBS e o token do site. Tudo vai com
+  AES-256-GCM, chave derivada da senha por scrypt. Logs, a trava, o `control-token` e o som não
+  entram. O arquivo é conferido reabrindo-o antes de ser entregue.
+- **Restaurar:** depois de formatar o Windows, instale o aplicativo e abra. O assistente da
+  primeira abertura sugere a restauração. Escolha o arquivo, digite a senha e confira o resumo
+  (jogos, sessões, conquistas, momentos). Confirme para restaurar. Antes de trocar os dados, a
+  pasta atual inteira é copiada para `agent-antes-da-restauracao-<data>`. A restauração substitui
+  o banco, então nada é duplicado. Se algo falhar, inclusive se o agente não iniciar com os dados
+  novos, tudo volta ao estado anterior. Se o backup não tiver uma credencial, a atual é mantida.
+- **Recusas:** o aplicativo recusa com mensagem clara um arquivo que não é backup, um arquivo
+  incompleto ou alterado, uma versão de formato desconhecida e um banco de versão mais nova que a
+  do aplicativo (atualize o aplicativo primeiro). A senha errada também é recusada. O AES-GCM não
+  distingue "senha errada" de "arquivo alterado", por isso a mensagem cita os dois casos.
+- **Linha de comando** (pastas que o aplicativo não enxerga):
+  `node desktop/scripts/backup-cli.mjs create --from "<pasta>" --to "<arquivo>"`. A senha é
+  digitada no terminal sem aparecer. Esse modo lê as credenciais só do `config.json` antigo.
+- **Limitações:** sem a senha do backup não há como abrir o arquivo. Os caminhos de `.exe` em
+  "Meus jogos" podem mudar depois de reinstalar os jogos, e aí é preciso editar a entrada. O
+  instalador apenas detecta o OBS e nunca lê a configuração do OBS (que guarda a senha). A senha
+  do WebSocket é pedida no próprio aplicativo.
+
 ## API local (somente 127.0.0.1:47821)
 
 - `GET /health`, `GET /status`, `GET /events`, `GET /events/:id`: leitura.

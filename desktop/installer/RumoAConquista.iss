@@ -55,3 +55,34 @@ Filename: "{app}\Rumo a Conquista.exe"; Description: "Abrir o Rumo à Conquista"
 Filename: "{app}\Rumo a Conquista.exe"; Parameters: "--quit"; Flags: runhidden waituntilterminated; RunOnceId: "FecharApp"
 ; O --quit só avisa a instância aberta; espera ela terminar (até 40 s) para nenhum arquivo ficar em uso.
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -Command ""Wait-Process -Name 'Rumo a Conquista' -Timeout 40 -ErrorAction SilentlyContinue"""; Flags: runhidden waituntilterminated; RunOnceId: "EsperarApp"
+
+[Code]
+// Detecção do OBS Studio (só leitura, não bloqueia a instalação nem a instalação silenciosa).
+// A senha do WebSocket do OBS NUNCA é lida aqui: o próprio aplicativo pede na primeira abertura,
+// junto com a opção de restaurar um backup.
+function ObsExePath(): String;
+var Dir: String;
+begin
+  Result := '';
+  if RegQueryStringValue(HKLM64, 'SOFTWAREOBS Studio', '', Dir) or
+     RegQueryStringValue(HKLM32, 'SOFTWAREOBS Studio', '', Dir) or
+     RegQueryStringValue(HKCU, 'SOFTWAREOBS Studio', '', Dir) then
+    if FileExists(AddBackslash(Dir) + 'bin4bitobs64.exe') then
+      Result := AddBackslash(Dir) + 'bin4bitobs64.exe';
+  if (Result = '') and FileExists(ExpandConstant('{commonpf64}obs-studioin4bitobs64.exe')) then
+    Result := ExpandConstant('{commonpf64}obs-studioin4bitobs64.exe');
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+var Obs: String;
+begin
+  Result := MemoDirInfo + NewLine + NewLine;
+  if MemoGroupInfo <> '' then Result := Result + MemoGroupInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then Result := Result + MemoTasksInfo + NewLine + NewLine;
+  Obs := ObsExePath();
+  Result := Result + 'OBS Studio:' + NewLine;
+  if Obs <> '' then
+    Result := Result + Space + 'encontrado (' + Obs + ')' + NewLine + Space + 'Na primeira abertura o aplicativo pede a senha do WebSocket do OBS (ou restaura o seu backup) e testa a conexão.'
+  else
+    Result := Result + Space + 'não encontrado. Instale o OBS Studio 28 ou mais novo depois; dá para configurar a conexão no aplicativo a qualquer momento.';
+end;

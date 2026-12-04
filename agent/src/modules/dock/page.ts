@@ -45,6 +45,7 @@ export const DOCK_HTML = `<!doctype html>
   <a class="review-link" id="review-link" href="/modules/moments/">Revisar momentos <b id="review-count">0</b></a>
   <a class="review-link" href="/modules/session/">Preparar sessão</a>
   <a class="review-link" href="/modules/library/">Meus jogos</a>
+  <button type="button" class="review-link app-settings" id="app-settings" hidden>Configurações</button>
   <button class="toggle" id="toggle-controls" type="button" aria-expanded="false" aria-controls="controls">Controles</button>
   <section class="controls" id="controls" hidden aria-label="Controles operacionais">
     <form class="panel" id="form-game" autocomplete="off">
@@ -122,6 +123,8 @@ body { font: 13px/1.35 Inter, "Segoe UI", system-ui, sans-serif; overflow-x: hid
 .app-hotkey span { flex-basis: 100%; color: #f59e0b; }
 .app-hotkey span:empty { display: none; }
 .review-link { align-self: flex-start; font-size: 12px; color: var(--muted); text-decoration: none; }
+.app-settings { background: none; border: 0; padding: 0; font: inherit; font-size: 12px; cursor: pointer; }
+.app-settings:hover { color: var(--text); }
 .review-link b { display: inline-block; min-width: 16px; padding: 0 5px; border-radius: 8px; background: rgba(255,255,255,.12); color: var(--text); font-size: 11px; text-align: center; }
 .review-link[data-pending="1"] { color: var(--text); }
 .review-link[data-pending="1"] b { background: #fb2c36; color: #fff; }
@@ -371,6 +374,8 @@ export const DOCK_JS = `"use strict";
       $("app-hotkey").hidden = false;
     };
     $("app-hotkey-change").addEventListener("click", () => window.rumoApp.openSettings());
+    $("app-settings").hidden = false;
+    $("app-settings").addEventListener("click", () => window.rumoApp.openSettings());
     window.addEventListener("focus", showHotkey);
     setInterval(showHotkey, 5000);
     showHotkey();
