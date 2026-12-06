@@ -221,6 +221,45 @@ const MIGRATIONS: string[] = [
     updated_at INTEGER NOT NULL
   );
   `,
+  // v10 — Jornada de Estreia no aplicativo: caderno local de episódios e conquistas anotadas.
+  // O site continua dono do catálogo e da curadoria; aqui só ficam os registros de uso, enviados
+  // ao site apenas por uma ação explícita. "prefs" guarda opções de etapas futuras (JSON).
+  `
+  CREATE TABLE journeys (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    game_slug TEXT NOT NULL,
+    game_title TEXT NOT NULL,
+    status TEXT NOT NULL CHECK (status IN ('active', 'completed')),
+    started_at INTEGER NOT NULL,
+    completed_at INTEGER,
+    notes TEXT NOT NULL DEFAULT '',
+    prefs TEXT NOT NULL DEFAULT '{}',
+    changed_at INTEGER NOT NULL,
+    sent_at INTEGER,
+    sent_hash TEXT,
+    last_send_error TEXT
+  );
+  CREATE UNIQUE INDEX journeys_one_active ON journeys(game_slug) WHERE status = 'active';
+  CREATE TABLE journey_episodes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    journey_id INTEGER NOT NULL REFERENCES journeys(id) ON DELETE CASCADE,
+    number INTEGER NOT NULL CHECK (number > 0),
+    date TEXT NOT NULL,
+    title TEXT NOT NULL DEFAULT '',
+    notes TEXT NOT NULL DEFAULT '',
+    live_url TEXT NOT NULL DEFAULT '',
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    UNIQUE (journey_id, number)
+  );
+  CREATE TABLE journey_achievements (
+    journey_id INTEGER NOT NULL REFERENCES journeys(id) ON DELETE CASCADE,
+    achievement_id TEXT NOT NULL,
+    episode_id INTEGER REFERENCES journey_episodes(id) ON DELETE SET NULL,
+    added_at INTEGER NOT NULL,
+    PRIMARY KEY (journey_id, achievement_id)
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

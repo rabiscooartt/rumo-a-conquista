@@ -19,3 +19,14 @@ button.secondary { border-color: var(--line); background: transparent; font-weig
 #status[data-kind=ok] { color: #34d399; }
 #status[data-kind=error] { color: #f87171; white-space: pre-line; }
 .row select { flex: 1; padding: 7px 8px; border-radius: 6px; border: 1px solid var(--line); background: #0b0c10; color: var(--text); font: inherit; }
+input[type=password] { width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--line); background: #0b0c10; color: var(--text); font: inherit; }
+.msg { font-size: 12px; margin: 0 0 12px; white-space: pre-line; }
+.msg[data-kind=ok] { color: #34d399; }
+.msg[data-kind=error] { color: #f87171; }
+.msg[data-kind=warn] { color: #fbbf24; }
+.banner { border: 1px solid rgba(251,44,54,.6); background: rgba(251,44,54,.08); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; }
+.banner p { margin: 0 0 10px; }
+h3 { margin: 4px 0 8px; font-size: 14px; }
+.summary { margin: 0 0 12px; padding-left: 18px; color: var(--muted); font-size: 12px; }
+.row.space { margin-bottom: 12px; }
+.top { margin-bottom: 12px; }

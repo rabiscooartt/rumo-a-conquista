@@ -3,6 +3,7 @@ import "server-only";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { AchievementRow, AchievementSyncStore, ProgressRow } from "@/lib/agentSync/achievementUnlock";
 import type { GameVersionStore } from "@/lib/agentSync/gameVersion";
+import type { JourneyStore } from "@/lib/agentSync/journey";
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
 
 const OWNER_KEY = "default";
@@ -97,6 +98,34 @@ export function supabaseGameVersionStore(): GameVersionStore {
     },
     async setVersion(slug, version) {
       const { error } = await client.from("games").update({ achievement_version: version }).eq("slug", slug);
+      if (error) throw error;
+    },
+  };
+}
+
+/** Jornada de Estreia enviada pelo aplicativo: só lê e substitui games.review.__firstJourney. */
+export function supabaseJourneyStore(): JourneyStore {
+  const client = createAdminSupabaseClient();
+  return {
+    async getReview(slug) {
+      const { data, error } = await client.from("games").select("slug, is_deleted, review").eq("slug", slug).maybeSingle();
+      if (error) throw error;
+      const row = data as { is_deleted?: boolean; review?: unknown } | null;
+      if (!row || row.is_deleted === true) return undefined;
+      return { review: row.review ?? null };
+    },
+    async achievementIds(slug) {
+      const { data, error } = await client.from("achievements").select("id, legacy_id").eq("game_slug", slug);
+      if (error) throw error;
+      const ids = new Set<string>();
+      for (const row of (data ?? []) as { id: string; legacy_id?: string | null }[]) {
+        ids.add(String(row.id));
+        if (row.legacy_id) ids.add(String(row.legacy_id));
+      }
+      return ids;
+    },
+    async setReview(slug, review) {
+      const { error } = await client.from("games").update({ review }).eq("slug", slug);
       if (error) throw error;
     },
   };

@@ -10,7 +10,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 export class AgentSupervisor {
   /**
    * @param {{ agentDir: string, dataDir: string, nodeExecutable: string, log?: (msg: string) => void,
-   *           onChange?: () => void, restartDelaysMs?: number[] }} options
+   *           onChange?: () => void, restartDelaysMs?: number[], env?: () => Record<string, string> }} options
    */
   constructor(options) {
     this.agentDir = options.agentDir;
@@ -18,6 +18,8 @@ export class AgentSupervisor {
     this.nodeExecutable = options.nodeExecutable;
     this.log = options.log ?? (() => {});
     this.onChange = options.onChange ?? (() => {});
+    /** Variáveis extras na hora de iniciar (credenciais do cofre; lidas a cada início, nunca registradas). */
+    this.extraEnv = options.env ?? (() => ({}));
     this.restartDelaysMs = options.restartDelaysMs ?? [1_000, 2_000, 5_000, 10_000, 30_000];
     /** "stopped" | "starting" | "running" | "attached" | "crashed" */
     this.state = "stopped";
@@ -94,7 +96,7 @@ export class AgentSupervisor {
     const entry = join(this.agentDir, "src", "main.ts");
     const child = spawn(this.nodeExecutable, [entry, "start"], {
       cwd: this.agentDir,
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1", RUMO_AGENT_DATA_DIR: this.dataDir },
+      env: { ...process.env, ...this.extraEnv(), ELECTRON_RUN_AS_NODE: "1", RUMO_AGENT_DATA_DIR: this.dataDir },
       windowsHide: true,
       stdio: ["ignore", "pipe", "pipe"],
     });
