@@ -4,7 +4,11 @@
 // diz é a conexão do próprio agente (estado "obs" em /status).
 import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { join } from "node:path";
+// Caminhos do OBS são sempre do Windows (registro, Program Files): win32 explícito, idêntico a
+// "node:path" no Windows e correto também quando os testes rodam em Linux (CI).
+import { win32 } from "node:path";
+
+const { join } = win32;
 
 const EXE = join("bin", "64bit", "obs64.exe");
 

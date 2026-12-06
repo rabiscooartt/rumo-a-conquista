@@ -74,6 +74,23 @@ export function parseFirstJourney(value: unknown): FirstJourney | null {
   return { status: record.status, ...(completedAt ? { completedAt } : {}), achievementIds, achievementMeta };
 }
 
+/**
+ * JSON com as chaves dos objetos em ordem alfabética (a ordem dos arrays é mantida). O Postgres
+ * guarda jsonb com as chaves reordenadas; comparar assim reconhece um reenvio idêntico.
+ */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    return `{${Object.keys(record)
+      .filter((key) => record[key] !== undefined)
+      .sort()
+      .map((key) => `${JSON.stringify(key)}:${canonicalJson(record[key])}`)
+      .join(",")}}`;
+  }
+  return JSON.stringify(value ?? null);
+}
+
 /** Coloca a Jornada no review sem perder os outros campos (mesma regra do Admin). */
 export function withFirstJourney(review: unknown, firstJourney: FirstJourney) {
   if (review && typeof review === "object" && !Array.isArray(review)) {
@@ -120,7 +137,7 @@ export async function handleAgentJourney(request: Request, deps: JourneyDeps): P
     const current = game.review && typeof game.review === "object" && !Array.isArray(game.review)
       ? (game.review as Record<string, unknown>).__firstJourney
       : undefined;
-    if (JSON.stringify(current ?? null) === JSON.stringify(firstJourney)) {
+    if (canonicalJson(current ?? null) === canonicalJson(firstJourney)) {
       return json(200, { ok: true, result: "unchanged", gameSlug });
     }
     await store.setReview(gameSlug, withFirstJourney(game.review, firstJourney));

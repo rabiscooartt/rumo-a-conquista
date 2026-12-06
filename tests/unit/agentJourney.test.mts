@@ -14,7 +14,7 @@ import { JOURNEY_JS } from "../../agent/src/modules/journey/page.ts";
 import { loadConfig } from "../../agent/src/config.ts";
 import { Agent } from "../../agent/src/core/agent.ts";
 import { silentLogger } from "../../agent/src/logger.ts";
-import { handleAgentJourney, type JourneyStore as SiteJourneyStore } from "../../lib/agentSync/journey.ts";
+import { canonicalJson, handleAgentJourney, type JourneyStore as SiteJourneyStore } from "../../lib/agentSync/journey.ts";
 
 const TOKEN = "t".repeat(40);
 const CATALOG = [
@@ -203,6 +203,19 @@ test("site: POST /api/agent/journey — token, jogo existente, só conquistas do
   assert.equal(invalidated, 1);
   assert.equal((await (await call({ gameSlug: "mhw", firstJourney: fj })).json()).result, "unchanged");
   assert.deepEqual(writes, ["mhw"]);
+
+  // Como o jsonb do Postgres devolve: chaves reordenadas (tamanho, depois bytes). Reenvio idêntico = "unchanged".
+  reviews.set("mhw", { nota: 9, texto: "ótimo", __firstJourney: {
+    status: "completed", completedAt: fj.completedAt, achievementIds: ["a1"],
+    achievementMeta: { a1: { date: "2026-12-04", episode: "EP 1", liveUrl: "https://twitch.tv/videos/1" } },
+  } });
+  assert.equal((await (await call({ gameSlug: "mhw", firstJourney: fj })).json()).result, "unchanged");
+  assert.deepEqual(writes, ["mhw"], "reenvio idêntico não grava de novo");
+  // Ordem das conquistas é conteúdo: mudar a ordem ainda conta como mudança.
+  const two = { ...fj, achievementIds: ["a1", "a2"], achievementMeta: {} };
+  assert.equal((await (await call({ gameSlug: "mhw", firstJourney: two })).json()).result, "updated");
+  assert.equal((await (await call({ gameSlug: "mhw", firstJourney: { ...two, achievementIds: ["a2", "a1"] } })).json()).result, "updated");
+  assert.equal(canonicalJson({ b: 1, a: [2, { d: 1, c: undefined }] }), '{"a":[2,{"d":1}],"b":1}');
 
   await call({ gameSlug: "legado", firstJourney: fj });
   assert.deepEqual(reviews.get("legado"), { __firstJourney: fj, value: "texto antigo" }, "review antigo em texto é preservado em value (regra do Admin)");
