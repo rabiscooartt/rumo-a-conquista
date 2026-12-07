@@ -280,7 +280,11 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
     ? resolvedFirstJourney.achievementIds.map((id) => String(id).trim()).filter(Boolean)
     : [];
   const journeyIdSet = new Set(journeyIdList);
+  // Conquistas da Jornada de Estreia só contam quando ela foi concluída — a mesma regra do
+  // progresso da biblioteca (useSiteGames) e da Maestria no agente. Em andamento, não contam.
+  const journeyCountsAsCompleted = resolvedFirstJourney?.status === "completed";
   const isJourneySelected = (achievement: AchievementInput) => {
+    if (!journeyCountsAsCompleted) return false;
     const id = String(achievement.id || "").trim();
     if (id && journeyIdSet.has(id)) return true;
 
@@ -296,7 +300,7 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
           ["completed", "concluido", "concluida"].includes(normalizeText(achievement.status)) ||
           isJourneySelected(achievement)
       ).length,
-    [countedAchievements, journeyIdList]
+    [countedAchievements, journeyIdList, journeyCountsAsCompleted]
   );
   const totalCount = countedAchievements.length;
   const progress = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
