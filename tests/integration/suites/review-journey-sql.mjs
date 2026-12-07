@@ -88,7 +88,10 @@ check("9. jogo sem review, só com a Jornada: nenhum evento de review", onlyJour
   (await db.query(`select count(*)::int n from public.journey_history_events where game_slug = 'jogo-sem-review' and event_type like 'review%'`)).rows[0].n === 0);
 await setReview("jogo-sem-review", { ...onlyJourney.review, texto: "Primeira review." });
 const created = (await db.query(`select event_type from public.journey_history_events where game_slug = 'jogo-sem-review' and event_type like 'review%'`)).rows.map((r) => r.event_type);
-check("10. primeira review real continua gravando 'review_created'", created.join() === "review_created", created.join());
+const firstReview = await gameRow("jogo-sem-review");
+const gameEvents = (await db.query(`select event_type, source_id from public.journey_history_events where game_slug = 'jogo-sem-review' order by created_at`)).rows;
+check("10. primeira review real continua gravando 'review_created'", created.join() === "review_created",
+  JSON.stringify({ created, review_created_at: firstReview.review_created_at, review: firstReview.review, gameEvents }));
 
 const kept = (await allEvents()).filter((e) => eventsBefore.some((b) => b.id === e.id));
 check("11. eventos que já existiam ficam intactos", JSON.stringify(kept) === JSON.stringify(eventsBefore) && eventsBefore.length > 0, `${eventsBefore.length} antes`);
