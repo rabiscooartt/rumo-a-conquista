@@ -532,8 +532,8 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
                   </h1>
 
                   <p className="mt-5 max-w-[520px] text-[13px] leading-relaxed text-white/60">
-                    Este jogo está na fila da sua jornada. Quando chegar a hora,
-                    ele será iniciado e sua Jornada de Estreia começará.
+                    Este jogo está na fila. Quando chegar a vez dele, começa a
+                    Jornada de Estreia.
                   </p>
 
                   <div className="mt-8 flex items-center gap-4 border-t border-white/[0.08] pt-5">
@@ -542,7 +542,7 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
                         Próximo passo
                       </p>
                       <p className="mt-1 text-[11px] font-black uppercase tracking-[0.10em] text-white/65">
-                        Iniciar a jornada
+                        Começar a jogar
                       </p>
                     </div>
 
@@ -621,13 +621,13 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
                   <div className="flex items-center gap-2">
                     <span className="h-[20px] w-[2px] bg-red-500" />
                     <p className="text-[11px] font-black uppercase tracking-[0.16em] text-white">
-                      Jornada de Estreia
+                      Estreia no canal
                     </p>
                   </div>
 
                   <div className="mt-7">
                     <div className="inline-flex items-center rounded-full border border-red-500/20 bg-red-500/[0.08] px-2.5 py-1 text-[8px] max-lg:text-[10px] font-black uppercase tracking-[0.14em] text-red-400">
-                      Jornada em andamento
+                      Em andamento
                     </div>
 
                     <h1
@@ -638,8 +638,8 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
                     </h1>
 
                     <p className="mt-4 text-[12px] leading-relaxed text-white/55">
-                      Toda jornada começa com uma primeira vez. Aqui começa a primeira
-                      jornada deste jogo no Rumo à Conquista.
+                      Toda história começa com uma primeira vez. Esta é a primeira
+                      passagem deste jogo pelo Rumo à Conquista.
                     </p>
 
                     <p className="mt-3 text-[11px] leading-relaxed text-white/30">
