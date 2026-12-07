@@ -86,7 +86,13 @@ await setReview("jogo-sem-review", { __firstJourney: journey(["b1"]) });
 const onlyJourney = await gameRow("jogo-sem-review");
 check("9. jogo sem review, só com a Jornada: nenhum evento de review", onlyJourney.review_created_at === null &&
   (await db.query(`select count(*)::int n from public.journey_history_events where game_slug = 'jogo-sem-review' and event_type like 'review%'`)).rows[0].n === 0);
-await setReview("jogo-sem-review", { ...onlyJourney.review, texto: "Primeira review." });
+const nextReview = { ...onlyJourney.review, texto: "Primeira review." };
+const diag = (await db.query(`select public.review_without_first_journey($1::jsonb) a, public.review_without_first_journey($2::jsonb) b,
+  public.review_without_first_journey($1::jsonb) is distinct from public.review_without_first_journey($2::jsonb) d,
+  public.is_meaningful_review($1::jsonb) m_old, public.is_meaningful_review($2::jsonb) m_new`, [JSON.stringify(onlyJourney.review), JSON.stringify(nextReview)])).rows[0];
+console.log("diagnóstico 10:", JSON.stringify({ diag, before: onlyJourney }));
+await setReview("jogo-sem-review", nextReview);
+console.log("diagnóstico 10 depois:", JSON.stringify(await gameRow("jogo-sem-review")));
 const created = (await db.query(`select event_type from public.journey_history_events where game_slug = 'jogo-sem-review' and event_type like 'review%'`)).rows.map((r) => r.event_type);
 const firstReview = await gameRow("jogo-sem-review");
 const gameEvents = (await db.query(`select event_type, source_id from public.journey_history_events where game_slug = 'jogo-sem-review' order by created_at`)).rows;
