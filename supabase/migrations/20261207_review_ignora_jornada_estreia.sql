@@ -7,10 +7,16 @@
 -- de "reviews atualizadas". Cada envio da Jornada (um EP novo, uma conquista anotada) virava uma
 -- "review atualizada", sem o texto da review ter mudado.
 --
+-- Defeito relacionado (encontrado no teste de integração): public.is_meaningful_review devolve NULL,
+-- e não false, para um objeto sem campos de review (ex.: só {"__firstJourney": ...}). No preparo,
+-- "not is_meaningful_review(old.review)" virava NULL e a primeira review escrita DEPOIS da Jornada
+-- ficava sem review_created_at e sem o evento 'review_created'.
+--
 -- Correção mínima, sem alterar dados existentes:
 --   - public.review_without_first_journey(jsonb): a review sem a chave __firstJourney;
 --   - os dois gatilhos comparam a review SEM a Jornada. Mudança só na Jornada não mexe em
---     review_updated_at nem grava evento; mudança no conteúdo da review continua gravando.
+--     review_updated_at nem grava evento; mudança no conteúdo da review continua gravando;
+--   - no preparo, a review anterior sem conteúdo conta como "sem review" (coalesce ... false).
 -- O resto dos dois gatilhos fica idêntico ao de produção. Eventos já gravados não são tocados.
 -- Reverso: supabase/rollbacks/20261207_review_ignora_jornada_estreia_rollback.sql
 begin;
@@ -63,7 +69,9 @@ begin
       end if;
       new.review_updated_at := coalesce(new.review_updated_at, now());
     elsif public.review_without_first_journey(old.review) is distinct from public.review_without_first_journey(new.review) then
-      if not public.is_meaningful_review(old.review) and new.review_created_at is null then
+      -- coalesce: is_meaningful_review devolve NULL (não false) para um objeto sem campos de review,
+      -- como {"__firstJourney": ...}; sem ele, a primeira review depois da Jornada não teria data.
+      if not coalesce(public.is_meaningful_review(old.review), false) and new.review_created_at is null then
         new.review_created_at := now();
       end if;
       new.review_updated_at := now();
