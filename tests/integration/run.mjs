@@ -50,6 +50,7 @@ const SUITES = [
   { name: "source-fence", file: "source-fence.mjs", port: 24431 },
   { name: "function-hardening-sql", file: "function-hardening-sql.mjs", port: 24432 },
   { name: "manual-time-sql", file: "manual-time-sql.mjs", port: 24433 },
+  { name: "review-journey-sql", file: "review-journey-sql.mjs", port: 24434 },
 ];
 
 const wanted = process.argv.slice(2).filter((a) => !a.startsWith("-"));
