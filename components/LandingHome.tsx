@@ -777,6 +777,15 @@ function getRecentGameDates(game: HomeGame, firstActivityDates: Record<string, s
   return { start, end: "", other };
 }
 
+/** Início da jornada do jogo atual: primeiro registro na Atividade; sem ele, a data antiga (atualização do jogo). */
+function getCurrentGameStartTimestamp(game: HomeGame, firstActivityDates: Record<string, string>) {
+  const day = firstActivityDates[game.slug] || firstActivityDates[normalizeKey(game.title)] || "";
+  const match = day.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+  // Meio-dia UTC cai no mesmo dia no fuso do site.
+  if (match) return Date.UTC(Number(match[3]), Number(match[2]) - 1, Number(match[1]), 12);
+  return getGameTimestamp(game);
+}
+
 function getRecentGameDate(game: HomeGame, firstActivityDates: Record<string, string> = {}) {
   const { start, end, other } = getRecentGameDates(game, firstActivityDates);
   if (end) return start ? `${start} → ${end}` : end;
@@ -1469,7 +1478,7 @@ export default function LandingHome({
                       </svg>
                       {hasUsefulTimeValue(currentGame.hours) ? readText(currentGame.hours, "") : "-"}
                     </span>
-                    {getGameTimestamp(currentGame) ? (
+                    {getCurrentGameStartTimestamp(currentGame, firstActivityDates) ? (
                       <>
                         <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-white/55 lg:order-3 lg:text-white/85">
                           <span aria-hidden="true" className="h-3.5 w-px bg-white/25 lg:hidden" />
@@ -1477,7 +1486,7 @@ export default function LandingHome({
                             <rect x="3.5" y="5" width="17" height="15.5" rx="2" />
                             <path d="M16 3v4M8 3v4M3.5 10h17M8 14h.01M12 14h.01M16 14h.01M8 17.5h.01M12 17.5h.01" />
                           </svg>
-                          {formatShortDate(getGameTimestamp(currentGame))}
+                          {formatShortDate(getCurrentGameStartTimestamp(currentGame, firstActivityDates))}
                         </span>
                         <span aria-hidden="true" className="hidden h-5 w-px bg-white/15 lg:order-4 lg:block" />
                       </>

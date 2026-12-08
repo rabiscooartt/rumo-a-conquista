@@ -365,6 +365,18 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
       : status === "planned"
         ? "Na fila"
         : "Em progresso";
+  // Jogo finalizado: a conclusão é o último dia em que ele foi registrado na Atividade.
+  const lastActivityDay = useMemo(() => {
+    const targetSlug = normalizeGameKey(slug);
+    let last = "";
+    for (const entry of activityEntries) {
+      if (normalizeGameKey(entry.gameSlug) !== targetSlug) continue;
+      const day = String(entry.date ?? "").trim().slice(0, 10);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(day) && day > last) last = day;
+    }
+    return last;
+  }, [activityEntries, slug]);
+  const journeyCompletionDay = status === "completed" ? lastActivityDay : "";
   const objective = game.currentObjective || game.objective || "Definir próximo objetivo";
   const cover = game.cardImage || game.image || `/images/games/${slug}/cover.jpg`;
 
@@ -778,6 +790,7 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
                       journeyIds={journeyIds}
                       youtubePlaylistUrl={game.youtubePlaylistUrl}
                       achievementMeta={resolvedFirstJourney?.achievementMeta}
+                      journeyCompletionDate={journeyCompletionDay || undefined}
                       finalBadge={game.finalBadge}
                       achievementVersion={game.achievementVersion}
                       onStatesChange={setManualStates}

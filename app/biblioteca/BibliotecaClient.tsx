@@ -1052,6 +1052,12 @@ function formatGameDate(game: BibliotecaGame) {
   return date.toLocaleDateString("pt-BR", { timeZone: LIBRARY_TIME_ZONE });
 }
 
+/** "AAAA-MM-DD" da Atividade para "DD/MM/AAAA", sem conversão de fuso. */
+function formatActivityDay(value?: string) {
+  const match = String(value ?? "").trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return match ? `${match[3]}/${match[2]}/${match[1]}` : "";
+}
+
 type ActivitySummary = {
   totalMinutes: number;
   firstDate: string;
@@ -2666,7 +2672,9 @@ export default function BibliotecaClient({
                           Finalizado
                         </span>
                         <span className="shrink-0 text-[9px] font-semibold text-white/35">
-                          {formatGameDate(latestCompletedGame).split("→")[1]?.trim() || formatGameDate(latestCompletedGame)}
+                          {formatActivityDay(activitySummaryByGame.get(readText(latestCompletedGame.slug, ""))?.lastDate) ||
+                            formatGameDate(latestCompletedGame).split("→")[1]?.trim() ||
+                            formatGameDate(latestCompletedGame)}
                         </span>
                       </div>
                     </>

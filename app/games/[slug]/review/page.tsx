@@ -6,6 +6,7 @@ import { useParams } from "next/navigation";
 import Navbar from "@/components/Navbar";
 import { homeImageSrc } from "@/lib/homeImages";
 import type { ReviewInput } from "@/components/GameReviewPanel";
+import { supabase } from "@/lib/supabase";
 
 type PublicAchievement = {
   status?: string;
@@ -127,17 +128,44 @@ export default function CompleteGameReviewPage() {
     };
   }, [slug]);
 
+  // Data da review = último dia em que o jogo foi registrado na Atividade (consulta só de leitura).
+  const [lastActivityDay, setLastActivityDay] = useState("");
+  useEffect(() => {
+    if (!slug) return;
+    let active = true;
+    void supabase
+      .from("journey_entries")
+      .select("date")
+      .eq("gameSlug", slug)
+      .order("date", { ascending: false })
+      .limit(1)
+      .then(({ data, error }) => {
+        if (!active || error || !data?.length) return;
+        const day = String(data[0]?.date ?? "").trim().slice(0, 10);
+        if (/^\d{4}-\d{2}-\d{2}$/.test(day)) setLastActivityDay(day);
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
   const review = game?.review;
   const reviewTitle = cleanText(review?.titulo) || `Review de ${game?.title || "jogo"}`;
   const reviewText = cleanText(review?.texto) || cleanText(review?.resumo);
   const reviewSummary = cleanText(review?.resumo);
   const lastUpdatedLabel = useMemo(() => {
+    if (lastActivityDay) {
+      const [year, month, day] = lastActivityDay.split("-").map(Number);
+      return new Date(Date.UTC(year, month - 1, day, 12))
+        .toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" })
+        .replace(/.$/, "");
+    }
     const value = cleanText(game?.updatedAt);
     if (!value) return "Não registrada";
     const date = new Date(value);
     if (!Number.isFinite(date.getTime())) return "Não registrada";
     return date.toLocaleDateString("pt-BR", { day: "2-digit", month: "short", year: "numeric" }).replace(/\.$/, "");
-  }, [game?.updatedAt]);
+  }, [game?.updatedAt, lastActivityDay]);
   const scoreText = cleanText(review?.nota);
   const score = Number(scoreText.replace(",", "."));
   const scoreValid = scoreText.length > 0 && Number.isFinite(score) && score >= 0 && score <= 10;
