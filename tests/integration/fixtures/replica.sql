@@ -7,7 +7,7 @@ create table public.achievements (
   is_hidden boolean not null default false, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
   source text, external_id text, official_image text,
   -- Parte D (20261129_add_achievement_online_secret_game_version), aplicada em Production em 30/11/2026.
-  is_online boolean not null default false, is_secret boolean not null default false
+  is_online boolean not null default false, is_secret boolean not null default false, is_missable boolean not null default false
 );
 create table public.achievement_progress (
   id uuid primary key default gen_random_uuid(), achievement_id uuid not null references public.achievements(id) on delete cascade,

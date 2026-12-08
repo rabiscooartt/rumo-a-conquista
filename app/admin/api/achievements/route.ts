@@ -25,13 +25,15 @@ type IncomingAchievement = {
   hidden?: boolean;
   isOnline?: boolean;
   isSecret?: boolean;
+  isMissable?: boolean;
 };
 
 function onlineSecretFor(
-  achievement: { isOnline?: boolean; isSecret?: boolean },
-  existing?: { is_online?: boolean | null; is_secret?: boolean | null }
+  achievement: { isOnline?: boolean; isSecret?: boolean; isMissable?: boolean },
+  existing?: { is_online?: boolean | null; is_secret?: boolean | null; is_missable?: boolean | null }
 ) {
   return {
+    is_missable: typeof achievement.isMissable === "boolean" ? achievement.isMissable : existing?.is_missable === true,
     is_online: typeof achievement.isOnline === "boolean" ? achievement.isOnline : existing?.is_online === true,
     is_secret: typeof achievement.isSecret === "boolean" ? achievement.isSecret : existing?.is_secret === true,
   };
@@ -114,7 +116,7 @@ export async function PUT(request: NextRequest) {
 
     const { data: existingRows, error: existingError } = await client
       .from("achievements")
-      .select("id, legacy_id, title, is_custom, sort_order, is_online, is_secret")
+      .select("id, legacy_id, title, is_custom, sort_order, is_online, is_secret, is_missable")
       .eq("game_slug", gameSlug)
       .order("sort_order", { ascending: true });
 
