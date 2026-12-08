@@ -203,7 +203,12 @@ test("reconexão e falhas: overlay que cai no meio ou não responde gera nova te
   await overlay.next("hello");
   // Overlay conectado mas mudo: sem "started" dentro do prazo → nova tentativa.
   const silent = await overlay.next("present");
-  await s.wait(async () => (await s.alerts())[0].attempts === 2 && (await s.alerts())[0].status === "retry_wait");
+  // A espera em retry_wait dura só 50–100 ms: numa máquina lenta a 3ª tentativa pode começar entre duas
+  // leituras. Por isso a condição aceita "já passou dela" e lê o alerta uma vez só por volta.
+  await s.wait(async () => {
+    const a = (await s.alerts())[0];
+    return a.attempts >= 2 && a.status !== "completed" && /não confirmou o início/.test(a.lastError ?? "");
+  });
   assert.equal((await s.ack(silent.data.nonce, "started")).status, 409, "tentativa antiga não ressuscita");
   const third = await overlay.next("present");
   await s.ack(third.data.nonce, "started");
