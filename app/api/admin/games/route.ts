@@ -35,6 +35,8 @@ type IncomingAchievement = {
   isOnline?: boolean;
   /** Conquista secreta: o nome não aparece no modo sem spoiler. */
   isSecret?: boolean;
+  /** Perdível: some se o jogador avançar sem fazê-la (aviso da Jornada de Estreia). */
+  isMissable?: boolean;
 };
 
 const OWNER_KEY = "default";
@@ -205,6 +207,7 @@ type DatabaseAchievementRow = {
   is_hidden: boolean;
   is_online: boolean;
   is_secret: boolean;
+  is_missable: boolean;
   source: string | null;
   external_id: string | null;
   official_image: string | null;
@@ -256,6 +259,8 @@ type GamePayload = {
   youtubeFirstLiveUrl?: string;
   youtubeFirstLiveEpisode?: string;
   manualTotalPlayedMinutes?: number | null;
+  /** Versão do jogo ("unofficial" = jogo pirata). Só é gravada quando vem no pedido. */
+  achievementVersion?: string;
   /** Enviado só quando a posição na fila da Próxima Maestria muda. */
   backlogPosition?: number;
   achievementsList?: IncomingAchievement[];
@@ -558,6 +563,10 @@ function buildGameData(game: GamePayload) {
     ...(manualTimeProvided
       ? { manual_total_played_minutes: manualTotalPlayedMinutes }
       : {}),
+    // Sem o campo (ou com valor inválido), mantém a versão já gravada (o agente também a altera).
+    ...(game.achievementVersion === "official" || game.achievementVersion === "unofficial"
+      ? { achievement_version: game.achievementVersion }
+      : {}),
     is_hidden: game.isHidden === true,
     is_deleted: game.isDeleted === true,
     updated_at: new Date().toISOString(),
@@ -568,7 +577,7 @@ function buildAchievementDefinition(
   achievement: IncomingAchievement,
   index: number,
   gameSlug: string,
-  existing?: Pick<DatabaseAchievementRow, "is_online" | "is_secret">
+  existing?: Pick<DatabaseAchievementRow, "is_online" | "is_secret" | "is_missable">
 ) {
   const legacyId = legacyIdFor(achievement, index);
   const title = normalizeText(
@@ -596,6 +605,8 @@ function buildAchievementDefinition(
       typeof achievement.isOnline === "boolean" ? achievement.isOnline : existing?.is_online === true,
     is_secret:
       typeof achievement.isSecret === "boolean" ? achievement.isSecret : existing?.is_secret === true,
+    is_missable:
+      typeof achievement.isMissable === "boolean" ? achievement.isMissable : existing?.is_missable === true,
   };
 }
 
@@ -662,7 +673,7 @@ async function prepareAchievements(
   const { data: existingData, error: existingError } = await client
     .from("achievements")
     .select(
-      "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, source, external_id, official_image"
+      "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, is_missable, source, external_id, official_image"
     )
     .eq("game_slug", gameSlug)
     .order("sort_order", { ascending: true });
@@ -890,6 +901,7 @@ function normalizeAchievementFromDatabase(
     isHidden: achievement.is_hidden,
     isOnline: achievement.is_online === true,
     isSecret: achievement.is_secret === true,
+    isMissable: achievement.is_missable === true,
     source: achievement.source ?? "manual",
     externalId: achievement.external_id ?? undefined,
     officialImage:
@@ -951,6 +963,7 @@ async function fetchEnrichedGame(
         is_hidden,
         is_online,
         is_secret,
+        is_missable,
         source,
         external_id,
         official_image
@@ -1048,6 +1061,7 @@ export async function GET(request: NextRequest) {
         trophies,
         review,
         manual_total_played_minutes,
+        achievement_version,
         is_hidden,
         is_deleted,
         created_at,
@@ -1198,6 +1212,7 @@ export async function GET(request: NextRequest) {
         is_hidden,
         is_online,
         is_secret,
+        is_missable,
         source,
         external_id,
         official_image

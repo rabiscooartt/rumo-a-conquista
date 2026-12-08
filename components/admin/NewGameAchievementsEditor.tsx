@@ -9,11 +9,14 @@ import {
   formatAchievementDescription,
 } from "@/lib/useSiteGames";
 import TrophyIcon from "@/components/TrophyIcon";
-import { suggestsOnline } from "@/lib/achievements/version";
+import { normalizeAchievementVersion, suggestsOnline, type AchievementVersion } from "@/lib/achievements/version";
+import { matchGuideList, parseGuideList, type GuideMatchResult } from "@/lib/achievements/guideList";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
 type AchievementStatus = "locked" | "progress" | "completed";
 type AchievementFilter = "all" | "completed" | "locked";
+/** Filtros de revisão: online confirmadas, que parecem online, perdíveis. */
+type FlagFilter = "none" | "online" | "maybeOnline" | "missable";
 type AchievementRecordMeta = {
   episode?: string;
   earnedDate?: string;
@@ -33,6 +36,8 @@ type EditableAchievement = FlexibleAchievementInput & {
   isOnline: boolean;
   /** Conquista secreta: o nome não aparece no modo sem spoiler do overlay. */
   isSecret: boolean;
+  /** Perdível: some se o jogador avançar sem fazê-la. */
+  isMissable: boolean;
   isExophase: boolean;
 };
 
@@ -134,6 +139,7 @@ function normalizeAchievements(
       isHidden: readBoolean(raw.isHidden ?? raw.hidden, false),
       isOnline: readBoolean(raw.isOnline, false),
       isSecret: readBoolean(raw.isSecret, false),
+      isMissable: readBoolean(raw.isMissable, false),
       isExophase: readBoolean(raw.isExophase, false),
     };
   });
@@ -168,6 +174,7 @@ function toSavePayload(achievements: EditableAchievement[]): FlexibleAchievement
       isHidden: Boolean(achievement.isHidden),
       isOnline: Boolean(achievement.isOnline),
       isSecret: Boolean(achievement.isSecret),
+      isMissable: Boolean(achievement.isMissable),
       isExophase: Boolean(achievement.isExophase),
     };
   });
@@ -225,6 +232,13 @@ export default function NewGameAchievementsEditor({
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState<AchievementFilter>("all");
   const [exophaseOnly, setExophaseOnly] = useState(false);
+  const [flagFilter, setFlagFilter] = useState<FlagFilter>("none");
+  const [version, setVersion] = useState<AchievementVersion>(normalizeAchievementVersion(game.achievementVersion));
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideText, setGuideText] = useState("");
+  const [guideResult, setGuideResult] = useState<GuideMatchResult<EditableAchievement> | null>(null);
+  const [guideChecked, setGuideChecked] = useState<Record<string, boolean>>({});
+  const isPirate = version === "unofficial";
   const [minimized, setMinimized] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(initialAchievements.map((item) => [item.id, true]))
   );
@@ -261,12 +275,21 @@ export default function NewGameAchievementsEditor({
     return achievements.filter((achievement) => {
       if (q && !normalizeText(achievement.title).includes(q)) return false;
       if (exophaseOnly && !achievement.isExophase) return false;
+      if (flagFilter === "online" && !achievement.isOnline) return false;
+      if (flagFilter === "maybeOnline" && (achievement.isOnline || !suggestsOnline(achievement))) return false;
+      if (flagFilter === "missable" && !achievement.isMissable) return false;
+      // Jogo pirata: as online não podem ser feitas e saem da lista (o filtro "Online" ainda as mostra).
+      if (isPirate && achievement.isOnline && flagFilter !== "online") return false;
       const completedByJourney = journeyIdSet.has(achievement.id);
       if (filter === "completed" && achievement.status !== "completed" && !completedByJourney) return false;
       if (filter === "locked" && (achievement.status !== "locked" || completedByJourney)) return false;
       return true;
     });
-  }, [achievements, exophaseOnly, filter, journeyIdSet, search]);
+  }, [achievements, exophaseOnly, filter, flagFilter, isPirate, journeyIdSet, search]);
+
+  const onlineCount = achievements.filter((item) => item.isOnline).length;
+  const maybeOnlineCount = achievements.filter((item) => !item.isOnline && suggestsOnline(item)).length;
+  const missableAchievements = achievements.filter((item) => item.isMissable);
 
   function updateAchievement(id: string, update: Partial<EditableAchievement>) {
     setAchievements((current) =>
@@ -332,6 +355,7 @@ export default function NewGameAchievementsEditor({
       isHidden: false,
       isOnline: false,
       isSecret: false,
+      isMissable: false,
       isExophase: false,
     };
 
@@ -361,6 +385,7 @@ export default function NewGameAchievementsEditor({
         isHidden: false,
         isOnline: false,
         isSecret: false,
+        isMissable: false,
         isExophase: false,
       }));
 
@@ -403,6 +428,56 @@ export default function NewGameAchievementsEditor({
     );
     setAchievements(next);
     await saveAchievements(next);
+  }
+
+  async function toggleVersion() {
+    const next: AchievementVersion = isPirate ? "official" : "unofficial";
+    setSaving(true);
+    try {
+      const ok = await onSave({ achievementVersion: next });
+      if (ok) setVersion(next);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function confirmSuggestedOnline() {
+    const suggested = achievements.filter((item) => !item.isOnline && suggestsOnline(item));
+    if (suggested.length === 0) return;
+    if (!window.confirm(`Marcar ${suggested.length} ${suggested.length === 1 ? "conquista sugerida" : "conquistas sugeridas"} como online?\n\n${suggested.map((item) => "• " + item.title).join("\n")}`)) return;
+    const ids = new Set(suggested.map((item) => item.id));
+    const next = achievements.map((item) => (ids.has(item.id) ? { ...item, isOnline: true } : item));
+    setAchievements(next);
+    const ok = await saveAchievements(next);
+    if (!ok) setAchievements(achievements);
+  }
+
+  function searchGuide() {
+    const result = matchGuideList(parseGuideList(guideText), achievements);
+    setGuideResult(result);
+    setGuideChecked(Object.fromEntries(result.matches.map((match) => [match.achievement.id, true])));
+  }
+
+  function closeGuide() {
+    setGuideOpen(false);
+    setGuideText("");
+    setGuideResult(null);
+    setGuideChecked({});
+  }
+
+  async function applyGuide() {
+    if (!guideResult) return;
+    const ids = new Set(guideResult.matches.filter((match) => guideChecked[match.achievement.id]).map((match) => match.achievement.id));
+    if (ids.size === 0) return;
+    const next = achievements.map((item) => (ids.has(item.id) ? { ...item, isMissable: true } : item));
+    setAchievements(next);
+    const ok = await saveAchievements(next);
+    if (!ok) {
+      setAchievements(achievements);
+      return;
+    }
+    closeGuide();
+    setFlagFilter("missable");
   }
 
   function useAutomaticImage(id: string, title: string) {
@@ -468,6 +543,9 @@ export default function NewGameAchievementsEditor({
           <button type="button" onClick={importAchievements} className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2.5 text-xs font-black text-cyan-200">
             Importar lista
           </button>
+          <button type="button" onClick={() => (guideOpen ? closeGuide() : setGuideOpen(true))} className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-xs font-black text-amber-200">
+            {guideOpen ? "Fechar lista de perdíveis" : "Colar perdíveis"}
+          </button>
           <button type="button" onClick={copyNames} className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-2.5 text-xs font-black text-violet-200">
             Copiar nomes
           </button>
@@ -481,6 +559,82 @@ export default function NewGameAchievementsEditor({
 
       {!collapsed && (
         <>
+      <div className="mt-4 flex flex-col gap-3 rounded-2xl border border-white/[0.07] bg-black/20 p-4 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <p className="text-[8px] font-black uppercase tracking-[0.16em] text-white/30">Versão do jogo</p>
+          <p className="mt-1 text-sm font-black text-white">{isPirate ? "Jogo pirata (versão não oficial)" : "Versão oficial"}</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-white/40">
+            {isPirate
+              ? `As conquistas online não podem ser feitas: saem da lista, do total e da Maestria.${onlineCount > 0 ? ` ${onlineCount} ${onlineCount === 1 ? "escondida" : "escondidas"}.` : ""}`
+              : "Todas as conquistas contam, inclusive as online."}
+          </p>
+        </div>
+        <button type="button" disabled={saving} onClick={() => void toggleVersion()} aria-pressed={isPirate} className={isPirate ? "flex min-w-[200px] items-center justify-between gap-4 rounded-2xl border border-amber-400/35 bg-amber-500/10 px-4 py-3 disabled:opacity-50" : "flex min-w-[200px] items-center justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 disabled:opacity-50"}>
+          <span className={isPirate ? "text-sm font-black text-amber-100" : "text-sm font-black text-white/60"}>Jogo pirata</span>
+          <span className={isPirate ? "relative h-7 w-12 rounded-full bg-amber-500/20" : "relative h-7 w-12 rounded-full bg-black/30"}><span className={isPirate ? "absolute left-6 top-1 h-5 w-5 rounded-full bg-amber-400" : "absolute left-1 top-1 h-5 w-5 rounded-full bg-white/30"} /></span>
+        </button>
+      </div>
+
+      {missableAchievements.length > 0 && (
+        <div className="mt-3 rounded-2xl border border-amber-400/25 bg-amber-500/[0.05] p-4">
+          <p className="text-[8px] font-black uppercase tracking-[0.16em] text-amber-300/80">⚠ Perdíveis — faça antes de avançar</p>
+          <div className="mt-2 flex flex-wrap gap-2">
+            {missableAchievements.map((item) => (
+              <span key={item.id} className="rounded-full border border-amber-400/25 bg-black/20 px-3 py-1.5 text-[10px] font-black text-amber-100">{formatAchievementTitle(item.title)}</span>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {guideOpen && (
+        <div className="mt-3 rounded-2xl border border-amber-400/25 bg-black/30 p-4">
+          <p className="text-sm font-black text-white">Colar lista de perdíveis</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-white/40">
+            Cole a lista de um guia ou do ChatGPT, uma conquista por linha. Numeração, marcadores e a explicação depois do nome são ignorados. Para achar mais, peça os nomes no mesmo idioma das conquistas daqui. Nada é marcado antes de você conferir.
+          </p>
+          <textarea value={guideText} onChange={(event) => { setGuideText(event.target.value); setGuideResult(null); }} rows={6} placeholder={"1. Nome da conquista – explicação\n2. Outra conquista"} className="mt-3 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-amber-400/40" />
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button type="button" disabled={!guideText.trim()} onClick={searchGuide} className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-xs font-black text-amber-100 disabled:opacity-40">Procurar conquistas</button>
+            <button type="button" onClick={closeGuide} className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-black text-white/50">Cancelar</button>
+          </div>
+          {guideResult && (
+            <div className="mt-4 space-y-3">
+              {guideResult.matches.length > 0 ? (
+                <div>
+                  <p className="text-[8px] font-black uppercase tracking-[0.16em] text-white/30">Encontradas ({guideResult.matches.length}) — desmarque o que não for perdível</p>
+                  <div className="mt-2 space-y-1.5">
+                    {guideResult.matches.map((match) => (
+                      <label key={match.achievement.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2">
+                        <input type="checkbox" className="mt-0.5 accent-amber-400" checked={Boolean(guideChecked[match.achievement.id])} onChange={(event) => setGuideChecked((current) => ({ ...current, [match.achievement.id]: event.target.checked }))} />
+                        <span className="min-w-0">
+                          <span className="block text-xs font-black text-white">{formatAchievementTitle(match.achievement.title)}{match.achievement.isMissable ? " (já marcada)" : ""}</span>
+                          {match.kind === "partial" && <span className="block text-[10px] text-amber-200/70">Nome parecido com “{match.line}” — confira</span>}
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ) : (
+                <p className="text-xs text-white/45">Nenhuma conquista do jogo foi encontrada nessa lista.</p>
+              )}
+              {guideResult.unmatched.length > 0 && (
+                <div>
+                  <p className="text-[8px] font-black uppercase tracking-[0.16em] text-white/30">Não encontradas ({guideResult.unmatched.length}) — nome diferente, ambíguo ou inexistente</p>
+                  <ul className="mt-2 space-y-1 text-[11px] text-white/45">
+                    {guideResult.unmatched.map((line) => <li key={line}>• {line}</li>)}
+                  </ul>
+                </div>
+              )}
+              {guideResult.matches.length > 0 && (
+                <button type="button" disabled={saving || !guideResult.matches.some((match) => guideChecked[match.achievement.id])} onClick={() => void applyGuide()} className="rounded-xl border border-amber-400/30 bg-amber-500/15 px-4 py-2.5 text-xs font-black text-amber-100 disabled:opacity-40">
+                  {saving ? "Salvando..." : `Marcar ${guideResult.matches.filter((match) => guideChecked[match.achievement.id]).length} como perdíveis e salvar`}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="mt-4 flex flex-wrap gap-2">
         {([
           ["all", "📋 Todas"],
@@ -507,6 +661,27 @@ export default function NewGameAchievementsEditor({
         >
           ◉ Exophase
         </button>
+        {([
+          ["online", `🌐 Online ${onlineCount}`],
+          ["maybeOnline", `❓ Parece online ${maybeOnlineCount}`],
+          ["missable", `⚠ Perdíveis ${missableAchievements.length}`],
+        ] as const).map(([value, label]) => (
+          <button
+            key={value}
+            type="button"
+            onClick={() => setFlagFilter((current) => (current === value ? "none" : value))}
+            className={flagFilter === value
+              ? "rounded-xl border border-amber-400/40 bg-amber-500/15 px-3 py-2 text-xs font-black text-amber-100"
+              : "rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-black text-white/45"}
+          >
+            {label}
+          </button>
+        ))}
+        {flagFilter === "maybeOnline" && maybeOnlineCount > 0 && (
+          <button type="button" disabled={saving} onClick={() => void confirmSuggestedOnline()} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-xs font-black text-sky-100 disabled:opacity-50">
+            Confirmar todas como online
+          </button>
+        )}
         <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-2 text-[10px] font-bold text-white/30">
           Exibindo {filteredAchievements.length} de {achievements.length}
         </span>
@@ -560,6 +735,7 @@ export default function NewGameAchievementsEditor({
                         {achievement.isHidden ? " • Oculta" : ""}
                         {achievement.isOnline ? " • Online" : ""}
                         {achievement.isSecret ? " • Secreta" : ""}
+                        {achievement.isMissable ? " • Perdível" : ""}
                         {isJourneyAchievement ? " • Jornada de Estreia" : ""}
                         {hasManualRecord ? " • Registro manual" : ""}
                       </p>
@@ -636,6 +812,7 @@ export default function NewGameAchievementsEditor({
                           {achievement.isHidden && <span className="rounded-full border border-yellow-400/30 bg-yellow-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-yellow-200">Oculta</span>}
                           {achievement.isOnline && <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200">Online</span>}
                           {!achievement.isOnline && suggestsOnline(achievement) && <span title="A descrição sugere uma conquista online. Confirme no botão Online." className="rounded-full border border-dashed border-sky-400/30 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200/70">Parece online?</span>}
+                          {achievement.isMissable && <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-amber-200">⚠ Perdível</span>}
                           {achievement.isSecret && <span className="rounded-full border border-fuchsia-400/30 bg-fuchsia-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-fuchsia-200">Secreta</span>}
                           {achievement.isExophase && <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-violet-200">Exophase</span>}
                         </div>
@@ -657,6 +834,7 @@ export default function NewGameAchievementsEditor({
                         <button type="button" onClick={() => updateAchievement(achievement.id, { isHidden: !achievement.isHidden })} className="rounded-xl border border-cyan-400/25 bg-cyan-500/[0.06] px-3 py-2 text-xs font-black text-cyan-200">{achievement.isHidden ? "🙈 Oculta" : "👁️ Visível"}</button>
                         <button type="button" title="Exige jogo online. Na versão não oficial, fica fora do total e da Maestria." onClick={() => updateAchievement(achievement.id, { isOnline: !achievement.isOnline })} className="rounded-xl border border-sky-400/25 bg-sky-500/[0.06] px-3 py-2 text-xs font-black text-sky-200">{achievement.isOnline ? "✓ Online" : "Online"}</button>
                         <button type="button" title="Secreta: no modo sem spoiler, o nome não aparece no alerta." onClick={() => updateAchievement(achievement.id, { isSecret: !achievement.isSecret })} className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.06] px-3 py-2 text-xs font-black text-fuchsia-200">{achievement.isSecret ? "✓ Secreta" : "Secreta"}</button>
+                        <button type="button" title="Perdível: some se você avançar sem fazê-la. Aparece no aviso “faça antes de avançar”." onClick={() => updateAchievement(achievement.id, { isMissable: !achievement.isMissable })} className="rounded-xl border border-amber-400/25 bg-amber-500/[0.06] px-3 py-2 text-xs font-black text-amber-200">{achievement.isMissable ? "✓ Perdível" : "Perdível"}</button>
                         <button type="button" onClick={() => void toggleExophase(achievement.id)} className="rounded-xl border border-violet-400/25 bg-violet-500/[0.06] px-3 py-2 text-xs font-black text-violet-200">{achievement.isExophase ? "✓ Exophase" : "Exophase"}</button>
                         <button type="button" onClick={() => void removeAchievement(achievement.id)} className="rounded-xl border border-red-500/25 bg-red-500/[0.06] px-3 py-2 text-xs font-black text-red-200">Remover</button>
                       </div>

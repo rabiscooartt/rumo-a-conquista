@@ -33,6 +33,8 @@ export type FlexibleAchievementInput = {
   isHidden?: boolean;
   isOnline?: boolean;
   isSecret?: boolean;
+  /** Perdível: some se o jogador avançar sem fazê-la. */
+  isMissable?: boolean;
   [key: string]: unknown;
 };
 
@@ -156,6 +158,7 @@ type DatabaseGame = {
   created_at: string;
   updated_at: string;
   manual_total_played_minutes: number | null;
+  achievement_version?: string | null;
   backlog_order?: number | null;
   review?: unknown;
   youtubePlaylistUrl?: string;
@@ -934,6 +937,7 @@ async function loadGamesFromSupabase(): Promise<Record<string, SiteGame>> {
         image: game.image ?? "",
         manualTotalPlayedMinutes:
           game.manual_total_played_minutes ?? null,
+        achievementVersion: normalizeAchievementVersion(game.achievement_version),
         backlogOrder: game.backlog_order ?? null,
         firstJourney:
           (game as DatabaseGame).firstJourney ??
@@ -1020,7 +1024,13 @@ async function requestGameApi<T>(
 
 async function saveGameToSupabase(
   game: SiteGame,
-  options?: { isHidden?: boolean; isDeleted?: boolean; backlogPosition?: number }
+  options?: {
+    isHidden?: boolean;
+    isDeleted?: boolean;
+    backlogPosition?: number;
+    /** Só quando o Admin muda a versão: um salvamento comum não sobrescreve a que o agente gravou. */
+    sendAchievementVersion?: boolean;
+  }
 ) {
   return requestGameApi<{
     ok: boolean;
@@ -1045,6 +1055,9 @@ async function saveGameToSupabase(
     manualTotalPlayedMinutes:
       game.manualTotalPlayedMinutes ?? null,
     firstJourney: game.firstJourney,
+    ...(options?.sendAchievementVersion
+      ? { achievementVersion: normalizeAchievementVersion(game.achievementVersion) }
+      : {}),
     backlogPosition: options?.backlogPosition,
     isHidden: options?.isHidden === true,
     isDeleted: options?.isDeleted === true,
@@ -1749,6 +1762,7 @@ const hiddenGamesList = useMemo(() => {
           isHidden: hiddenGameSlugs.includes(slug),
           isDeleted: false,
           backlogPosition: update.backlogOrder ?? undefined,
+          sendAchievementVersion: Object.prototype.hasOwnProperty.call(update, "achievementVersion"),
         });
       }
     } catch (error) {
