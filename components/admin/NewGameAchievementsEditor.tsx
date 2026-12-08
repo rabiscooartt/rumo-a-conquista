@@ -11,6 +11,7 @@ import {
 import TrophyIcon from "@/components/TrophyIcon";
 import { normalizeAchievementVersion, suggestsOnline, type AchievementVersion } from "@/lib/achievements/version";
 import { matchGuideList, parseGuideList, type GuideMatchResult } from "@/lib/achievements/guideList";
+import { findSimilarAchievements, type SimilarAchievement } from "@/lib/achievements/similarity";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
 type AchievementStatus = "locked" | "progress" | "completed";
@@ -238,6 +239,12 @@ export default function NewGameAchievementsEditor({
   const [guideText, setGuideText] = useState("");
   const [guideResult, setGuideResult] = useState<GuideMatchResult<EditableAchievement> | null>(null);
   const [guideChecked, setGuideChecked] = useState<Record<string, boolean>>({});
+  // Anotar conquista: avisa se já existe uma parecida e, se não, sugere título, descrição e rank.
+  const [noteOpen, setNoteOpen] = useState(false);
+  const [noteText, setNoteText] = useState("");
+  const [noteCandidates, setNoteCandidates] = useState<SimilarAchievement<EditableAchievement>[] | null>(null);
+  const [noteBusy, setNoteBusy] = useState(false);
+  const [noteNotice, setNoteNotice] = useState("");
   const isPirate = version === "unofficial";
   const [minimized, setMinimized] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(initialAchievements.map((item) => [item.id, true]))
@@ -273,7 +280,7 @@ export default function NewGameAchievementsEditor({
     const q = normalizeText(search);
 
     return achievements.filter((achievement) => {
-      if (q && !normalizeText(achievement.title).includes(q)) return false;
+      if (q && !normalizeText(achievement.title).includes(q) && !normalizeText(achievement.description).includes(q)) return false;
       if (exophaseOnly && !achievement.isExophase) return false;
       if (flagFilter === "online" && !achievement.isOnline) return false;
       if (flagFilter === "maybeOnline" && (achievement.isOnline || !suggestsOnline(achievement))) return false;
@@ -452,6 +459,100 @@ export default function NewGameAchievementsEditor({
     if (!ok) setAchievements(achievements);
   }
 
+  function closeNote() {
+    setNoteOpen(false);
+    setNoteText("");
+    setNoteCandidates(null);
+    setNoteNotice("");
+  }
+
+  function searchNote() {
+    const note = noteText.trim();
+    if (!note) return;
+    // No jogo pirata as online não podem ser feitas: não entram como candidatas.
+    const pool = achievements.filter((item) => !(isPirate && item.isOnline));
+    const candidates = findSimilarAchievements(note, pool);
+    if (candidates.length === 0) {
+      void createFromNote();
+      return;
+    }
+    setNoteCandidates(candidates);
+    setNoteNotice("");
+  }
+
+  /** "É esta": mostra a conquista existente aberta na lista, sem criar outra. */
+  function openExisting(achievement: EditableAchievement) {
+    setFilter("all");
+    setFlagFilter("none");
+    setExophaseOnly(false);
+    setSearch(achievement.title);
+    setMinimized((current) => ({ ...current, [achievement.id]: false }));
+    closeNote();
+  }
+
+  async function createFromNote() {
+    const note = noteText.trim();
+    if (!note || noteBusy) return;
+    setNoteBusy(true);
+    setNoteNotice("");
+    try {
+      const response = await fetch("/api/admin/achievement-prep/suggest-manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({
+          gameTitle: game.title,
+          note,
+          // Contexto para a IA seguir o estilo do jogo: as mais parecidas primeiro.
+          gameContext: [
+            ...findSimilarAchievements(note, achievements, 18).map((item) => item.achievement),
+            ...achievements,
+          ]
+            .filter((item, index, list) => item.title.trim() && list.indexOf(item) === index)
+            .slice(0, 18)
+            .map((item) => ({ title: item.title.trim(), description: item.description.trim().slice(0, 200) })),
+        }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok || !payload || typeof payload !== "object") {
+        throw new Error(payload?.error || "Não foi possível sugerir título, descrição e rank.");
+      }
+      const rank = normalizeRank(String(payload.rank ?? ""));
+      const created: EditableAchievement = {
+        id: `${game.slug}-achievement-${crypto.randomUUID()}`,
+        title: String(payload.title || "").trim() || "Nova conquista",
+        description: String(payload.description || "").trim() || note,
+        trophy: rankToTrophy(rank),
+        difficulty: rank,
+        status: "locked",
+        image: "",
+        isCustom: true,
+        isHidden: false,
+        isOnline: false,
+        isSecret: false,
+        isMissable: false,
+        isExophase: false,
+      };
+      const next = [created, ...achievements];
+      setAchievements(next);
+      const ok = await saveAchievements(next);
+      if (!ok) {
+        setAchievements(achievements);
+        throw new Error("A conquista não foi salva. Tente de novo.");
+      }
+      setMinimized((current) => ({ ...current, [created.id]: false }));
+      setNoteText("");
+      setNoteCandidates(null);
+      const reason = typeof payload.rankReason === "string" && payload.rankReason.trim() ? ` ${payload.rankReason.trim()}` : "";
+      const source = typeof payload.notice === "string" && payload.notice.trim() ? ` ${payload.notice.trim()}` : "";
+      setNoteNotice(`Criada e salva: ${formatAchievementTitle(created.title)} · ${rank}.${reason}${source} Ela está no topo da lista para revisar.`);
+    } catch (error) {
+      setNoteNotice(error instanceof Error ? error.message : "Não foi possível criar a conquista.");
+    } finally {
+      setNoteBusy(false);
+    }
+  }
+
   function searchGuide() {
     const result = matchGuideList(parseGuideList(guideText), achievements);
     setGuideResult(result);
@@ -540,6 +641,9 @@ export default function NewGameAchievementsEditor({
             placeholder="Buscar conquista..."
             className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-red-500/40 sm:w-[220px]"
           />
+          <button type="button" onClick={() => (noteOpen ? closeNote() : setNoteOpen(true))} className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-black text-emerald-200">
+            {noteOpen ? "Fechar anotação" : "✎ Anotar conquista"}
+          </button>
           <button type="button" onClick={importAchievements} className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2.5 text-xs font-black text-cyan-200">
             Importar lista
           </button>
@@ -583,6 +687,53 @@ export default function NewGameAchievementsEditor({
               <span key={item.id} className="rounded-full border border-amber-400/25 bg-black/20 px-3 py-1.5 text-[10px] font-black text-amber-100">{formatAchievementTitle(item.title)}</span>
             ))}
           </div>
+        </div>
+      )}
+
+      {noteOpen && (
+        <div className="mt-3 rounded-2xl border border-emerald-400/25 bg-black/30 p-4">
+          <p className="text-sm font-black text-white">Anotar conquista</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-white/40">
+            Escreva o que você fez ou quer fazer, do seu jeito. Se já existir uma conquista parecida, ela aparece aqui antes; se não, o site sugere título, descrição e rank e salva a nova no topo da lista.
+          </p>
+          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+            <input
+              value={noteText}
+              maxLength={600}
+              onChange={(event) => { setNoteText(event.target.value); setNoteCandidates(null); setNoteNotice(""); }}
+              onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); searchNote(); } }}
+              placeholder="Ex.: derrotei o Nergigante sem carregar a partida"
+              className="min-w-0 flex-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-emerald-400/40"
+            />
+            <button type="button" disabled={!noteText.trim() || noteBusy} onClick={searchNote} className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-black text-emerald-100 disabled:opacity-40">
+              {noteBusy ? "Preparando..." : "Procurar e criar"}
+            </button>
+          </div>
+          {noteCandidates && noteCandidates.length > 0 && (
+            <div className="mt-4">
+              <p className="text-[8px] font-black uppercase tracking-[0.16em] text-yellow-200/70">⚠ Parece com uma conquista que já existe</p>
+              <div className="mt-2 space-y-1.5">
+                {noteCandidates.map(({ achievement, score }) => (
+                  <div key={achievement.id} className="flex flex-col gap-2 rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2 sm:flex-row sm:items-center sm:justify-between">
+                    <span className="min-w-0">
+                      <span className="block text-xs font-black text-white">{formatAchievementTitle(achievement.title)}</span>
+                      {achievement.description && <span className="block text-[10px] text-white/40">{formatAchievementDescription(achievement.description)}</span>}
+                      <span className="block text-[10px] font-black text-yellow-200/70">Parecida em {Math.round(score * 100)}%</span>
+                    </span>
+                    <button type="button" onClick={() => openExisting(achievement)} className="shrink-0 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[10px] font-black text-emerald-100">
+                      É esta — abrir
+                    </button>
+                  </div>
+                ))}
+              </div>
+              <button type="button" disabled={noteBusy} onClick={() => void createFromNote()} className="mt-3 rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-xs font-black text-white/60 disabled:opacity-40">
+                {noteBusy ? "Preparando..." : "Não é nenhuma — criar com sugestão"}
+              </button>
+            </div>
+          )}
+          {noteNotice && (
+            <p className="mt-3 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-white/60">{noteNotice}</p>
+          )}
         </div>
       )}
 
