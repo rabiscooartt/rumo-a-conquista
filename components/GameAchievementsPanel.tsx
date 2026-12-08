@@ -64,6 +64,8 @@ type GameAchievementsPanelProps = {
   achievements?: AchievementInput[];
   achievementsList?: AchievementInput[];
   onStatesChange?: (states: Record<string, ManualAchievementState>) => void;
+  /** Jogo finalizado: último dia na Atividade (AAAA-MM-DD), usado como data das conquistas da Jornada. */
+  journeyCompletionDate?: string;
   journeyPreview?: boolean;
   journeyLockActive?: boolean;
   journeyIds?: string[];
@@ -1591,6 +1593,7 @@ export default function GameAchievementsPanel(
                           {showJourneyLabel ? (
                             (() => {
                               const journeyDateValue =
+                                props.journeyCompletionDate ||
                                 achievementMeta[achievementKey]?.date ||
                                 achievement.earnedDate ||
                                 "";
