@@ -244,6 +244,9 @@ test("integração: desbloqueio pelo fluxo de conquistas → alerta → apresent
             if (signal.aborted) throw signal.reason;
             await new Promise((r) => setTimeout(r, 10));
           }
+          // Apresentação cancelada (agente encerrou) não foi mostrada, mesmo que "hold" vire false
+          // logo depois: sem esta checagem a "primeira" do agente antigo entrava em "shown".
+          if (signal.aborted) throw signal.reason;
           shown.push(String(alert.subjectId));
         },
       });

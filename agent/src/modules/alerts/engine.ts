@@ -29,6 +29,14 @@ export class PresenterUnavailableError extends Error {
   }
 }
 
+/** Motivo do cancelamento quando o agente encerra no meio de uma apresentação. */
+class AgentShutdownError extends Error {
+  constructor() {
+    super("Agente encerrando");
+    this.name = "AgentShutdownError";
+  }
+}
+
 export type EngineOptions = {
   /** Conquistas detectadas há mais tempo que isso viram alerta já expirado (não aparecem fora de hora). */
   staleAfterMs: number;
@@ -257,6 +265,13 @@ export class AlertEngine {
       }
     } catch (error) {
       const err = error instanceof Error ? error : new Error(String(error));
+      if (controller.signal.aborted && controller.signal.reason instanceof AgentShutdownError) {
+        // Agente encerrando: não é falha da apresentação. O alerta fica em 'processing' e
+        // recoverInterrupted o devolve à fila na próxima partida, sem espera e na ordem original.
+        // Registrar como falha o adiaria (3 s ou mais) e o próximo alerta passaria na frente.
+        this.log.info("Apresentação interrompida pelo encerramento do agente", { alertId: alert.id });
+        return this.store.get(alert.id);
+      }
       const status = this.store.fail(alert.id, alert.attempts, {
         message: `${err.name}: ${err.message}`,
         deferMs: err instanceof PresenterUnavailableError ? err.delayMs : undefined,
@@ -313,7 +328,7 @@ export class AlertEngine {
   async stop() {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
-    this.current?.controller.abort(new Error("Agente encerrando"));
+    this.current?.controller.abort(new AgentShutdownError());
     await this.running;
   }
 }

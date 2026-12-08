@@ -226,7 +226,11 @@ await switchToFreshDb(); storage = seedOld(); resetFaults();
 {
   const before = await snapshot();
   const noAuth = await post(["h1"], { cookie: null });
-  const forged = await post(["h1"], { cookie: `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(token.replace(/.$/, (c) => (c === "A" ? "B" : "A")))}` });
+  // Troca o 1º caractere da assinatura: todos os seus bits contam. O último caractere de base64url
+  // carrega bits de preenchimento, e trocar "A" por "B" ali às vezes não mudava a assinatura.
+  const dot = token.lastIndexOf(".");
+  const forgedToken = token.slice(0, dot + 1) + (token[dot + 1] === "A" ? "B" : "A") + token.slice(dot + 2);
+  const forged = await post(["h1"], { cookie: `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(forgedToken)}` });
   const expiredUser = await post(["h1"], { cookie: `${ADMIN_SESSION_COOKIE}=lixo.assinatura` });
   const s0 = await snapshot();
   check("1. sem autenticação, cookie com assinatura adulterada e cookie inválido: 401, nada registrado nem enviado",
