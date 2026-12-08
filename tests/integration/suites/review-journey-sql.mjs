@@ -120,6 +120,57 @@ const cur2 = await gameRow("jogo-rj");
 await setReview("jogo-rj", { ...cur2.review, __firstJourney: journey(["a1"]) });
 check("16. reaplicar depois do rollback funciona", again === null && (await reviewUpdates("jogo-rj")).length === 4, again?.message);
 
+// 4. Migração 20261207_review_vazia_nao_conta: lista vazia não conta como review.
+const VAZIA_MIGRATION = "supabase/migrations/20261207_review_vazia_nao_conta.sql";
+const VAZIA_ROLLBACK = "supabase/rollbacks/20261207_review_vazia_nao_conta_rollback.sql";
+// O formulário do Admin grava a review vazia assim (como o Monster Hunter World em 07/12/2026).
+const EMPTY_FORM = { nota: "", label: "", analysis: "", positivos: [], negativos: [], pontosPositivos: [], pontosNegativos: [], pros: [], cons: [] };
+const meaningful = async (review) => (await db.query(`select public.is_meaningful_review($1::jsonb) m`, [review === undefined ? null : JSON.stringify(review)])).rows[0].m;
+
+await db.query(read(VAZIA_ROLLBACK)); // estado de produção
+check("17. antes: formulário vazio conta como review", (await meaningful(EMPTY_FORM)) === true);
+const vaziaErr = await err(db.query(read(VAZIA_MIGRATION)));
+check("18. migração 'review vazia' aplicada por postgres não superusuário", vaziaErr === null, vaziaErr?.message);
+
+const cases = [
+  ["formulário vazio", EMPTY_FORM, false],
+  ["só a Jornada", { __firstJourney: journey(["x"]) }, false],
+  ["lista com texto em branco", { positivos: ["", "  "] }, false],
+  ["null", undefined, false],
+  ["objeto vazio", {}, false],
+  ["lista com um item", { ...EMPTY_FORM, pontosNegativos: ["Câmera ruim"] }, true],
+  ["lista de objetos", { negativos: [{ texto: "x" }] }, true],
+  ["nota", { ...EMPTY_FORM, nota: "8" }, true],
+  ["texto", { texto: "Bom." }, true],
+];
+const got = [];
+for (const [label, review, want] of cases) got.push([label, await meaningful(review), want]);
+check("19. regra nova: vazio é false, conteúdo é true, nunca NULL", got.every(([, m, w]) => m === w), JSON.stringify(got.filter(([, m, w]) => m !== w)));
+
+// Jogo em andamento com o formulário vazio e a Jornada (o caso do Monster Hunter World).
+await asService(`insert into public.games (slug, title, review) values ('jogo-vazio', 'Vazio', $1::jsonb)`, [JSON.stringify({ ...EMPTY_FORM, __firstJourney: journey([]) })]);
+const vazio0 = await gameRow("jogo-vazio");
+await setReview("jogo-vazio", { ...vazio0.review, nota: "", __firstJourney: journey(["c1"]) });
+const reviewEvents = async (slug) => (await db.query(`select event_type from public.journey_history_events where game_slug = $1 and event_type like 'review%' order by created_at`, [slug])).rows.map((r) => r.event_type);
+check("20. formulário vazio + Jornada: sem data de review e sem eventos de review",
+  vazio0.review_created_at === null && (await gameRow("jogo-vazio")).review_created_at === null && (await reviewEvents("jogo-vazio")).length === 0);
+await setReview("jogo-vazio", { ...(await gameRow("jogo-vazio")).review, texto: "Review de verdade." });
+const escrita = await gameRow("jogo-vazio");
+check("21. review escrita depois: ganha data de criação e 'review_created', sem 'review_updated'",
+  escrita.review_created_at !== null && (await reviewEvents("jogo-vazio")).join() === "review_created", JSON.stringify(await reviewEvents("jogo-vazio")));
+
+const fn = (await db.query(`select coalesce(array_to_string(p.proconfig, ','), '') cfg, has_function_privilege('anon', p.oid, 'execute') anon
+  from pg_proc p where p.oid = 'public.is_meaningful_review(jsonb)'::regprocedure`)).rows[0];
+check("22. is_meaningful_review mantém search_path vazio", fn.cfg === 'search_path=""', JSON.stringify(fn));
+
+const vaziaReplay = await err(db.query(read(VAZIA_MIGRATION)));
+const vaziaRb = await err(db.query(read(VAZIA_ROLLBACK)));
+const voltou = await meaningful(EMPTY_FORM);
+const vaziaAgain = await err(db.query(read(VAZIA_MIGRATION)));
+check("23. reaplicar, desfazer e aplicar de novo funcionam",
+  vaziaReplay === null && vaziaRb === null && voltou === true && vaziaAgain === null && (await meaningful(EMPTY_FORM)) === false,
+  [vaziaReplay, vaziaRb, vaziaAgain].filter(Boolean).map((e) => e.message).join(" | "));
+
 await db.end();
 const ok = results.filter(Boolean).length;
 console.log(`\n${ok}/${results.length} verificações passaram`);
