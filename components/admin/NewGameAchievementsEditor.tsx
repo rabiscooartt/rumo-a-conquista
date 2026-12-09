@@ -10,7 +10,11 @@ import {
 } from "@/lib/useSiteGames";
 import TrophyIcon from "@/components/TrophyIcon";
 import { normalizeAchievementVersion, suggestsOnline, type AchievementVersion } from "@/lib/achievements/version";
-import { matchGuideList, parseGuideList, type GuideMatchResult } from "@/lib/achievements/guideList";
+import { matchCompletedList, matchGuideList, parseGuideList, type GuideMatchResult } from "@/lib/achievements/guideList";
+
+function todayInSaoPaulo() {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
+}
 import { findSimilarAchievements, type SimilarAchievement } from "@/lib/achievements/similarity";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
@@ -239,6 +243,9 @@ export default function NewGameAchievementsEditor({
   const [guideText, setGuideText] = useState("");
   const [guideResult, setGuideResult] = useState<GuideMatchResult<EditableAchievement> | null>(null);
   const [guideChecked, setGuideChecked] = useState<Record<string, boolean>>({});
+  // "Colar perdíveis" e "Colar concluídas" usam o mesmo painel.
+  const [guideMode, setGuideMode] = useState<"missable" | "completed">("missable");
+  const [doneDate, setDoneDate] = useState(todayInSaoPaulo);
   // Anotar conquista: avisa se já existe uma parecida e, se não, sugere título, descrição e rank.
   const [noteOpen, setNoteOpen] = useState(false);
   const [noteText, setNoteText] = useState("");
@@ -554,7 +561,8 @@ export default function NewGameAchievementsEditor({
   }
 
   function searchGuide() {
-    const result = matchGuideList(parseGuideList(guideText), achievements);
+    const names = parseGuideList(guideText);
+    const result = guideMode === "completed" ? matchCompletedList(names, achievements) : matchGuideList(names, achievements);
     setGuideResult(result);
     setGuideChecked(Object.fromEntries(result.matches.map((match) => [match.achievement.id, true])));
   }
@@ -570,7 +578,16 @@ export default function NewGameAchievementsEditor({
     if (!guideResult) return;
     const ids = new Set(guideResult.matches.filter((match) => guideChecked[match.achievement.id]).map((match) => match.achievement.id));
     if (ids.size === 0) return;
-    const next = achievements.map((item) => (ids.has(item.id) ? { ...item, isMissable: true } : item));
+    const completing = guideMode === "completed";
+    if (completing && !/^\d{4}-\d{2}-\d{2}$/.test(doneDate)) return;
+    // Concluída já com data mantém a data; as outras recebem a data escolhida (ela decide o EP).
+    const next = achievements.map((item) =>
+      !ids.has(item.id)
+        ? item
+        : completing
+          ? { ...item, status: "completed" as AchievementStatus, earnedDate: item.status === "completed" && readText(item.earnedDate, "").trim() ? item.earnedDate : doneDate }
+          : { ...item, isMissable: true }
+    );
     setAchievements(next);
     const ok = await saveAchievements(next);
     if (!ok) {
@@ -578,7 +595,8 @@ export default function NewGameAchievementsEditor({
       return;
     }
     closeGuide();
-    setFlagFilter("missable");
+    if (completing) setFilter("completed");
+    else setFlagFilter("missable");
   }
 
   function useAutomaticImage(id: string, title: string) {
@@ -647,8 +665,11 @@ export default function NewGameAchievementsEditor({
           <button type="button" onClick={importAchievements} className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2.5 text-xs font-black text-cyan-200">
             Importar lista
           </button>
-          <button type="button" onClick={() => (guideOpen ? closeGuide() : setGuideOpen(true))} className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-xs font-black text-amber-200">
-            {guideOpen ? "Fechar lista de perdíveis" : "Colar perdíveis"}
+          <button type="button" onClick={() => { if (guideOpen && guideMode === "completed") { closeGuide(); return; } closeGuide(); setGuideMode("completed"); setDoneDate(todayInSaoPaulo()); setGuideOpen(true); }} className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-black text-emerald-200">
+            {guideOpen && guideMode === "completed" ? "Fechar lista de concluídas" : "🏆 Colar concluídas"}
+          </button>
+          <button type="button" onClick={() => { if (guideOpen && guideMode === "missable") { closeGuide(); return; } closeGuide(); setGuideMode("missable"); setGuideOpen(true); }} className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-xs font-black text-amber-200">
+            {guideOpen && guideMode === "missable" ? "Fechar lista de perdíveis" : "Colar perdíveis"}
           </button>
           <button type="button" onClick={copyNames} className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-2.5 text-xs font-black text-violet-200">
             Copiar nomes
@@ -739,10 +760,19 @@ export default function NewGameAchievementsEditor({
 
       {guideOpen && (
         <div className="mt-3 rounded-2xl border border-amber-400/25 bg-black/30 p-4">
-          <p className="text-sm font-black text-white">Colar lista de perdíveis</p>
+          <p className="text-sm font-black text-white">{guideMode === "completed" ? "Colar conquistas concluídas" : "Colar lista de perdíveis"}</p>
           <p className="mt-1 text-[10px] leading-relaxed text-white/40">
-            Cole a lista de um guia ou do ChatGPT, uma conquista por linha. Numeração, marcadores e a explicação depois do nome são ignorados. Para achar mais, peça os nomes no mesmo idioma das conquistas daqui. Nada é marcado antes de você conferir.
+            {guideMode === "completed"
+              ? "Cole os nomes das conquistas que você já fez, uma por linha (anotadas do jogo, de prints ou do ChatGPT). Nome exato, parecido ou pela descrição: o site procura e mostra para você conferir antes de salvar. A data decide o EP da Jornada."
+              : "Cole a lista de um guia ou do ChatGPT, uma conquista por linha. Numeração, marcadores e a explicação depois do nome são ignorados. Para achar mais, peça os nomes no mesmo idioma das conquistas daqui. Nada é marcado antes de você conferir."}
           </p>
+          {guideMode === "completed" && (
+            <label className="mt-3 flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-[0.14em] text-white/40">
+              Data em que foram feitas
+              <input type="date" value={doneDate} max={todayInSaoPaulo()} onChange={(event) => setDoneDate(event.target.value)} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-xs font-bold normal-case tracking-normal text-white outline-none focus:border-emerald-400/40" />
+              <span className="normal-case tracking-normal font-bold text-white/30">As que já estão concluídas com data mantêm a data delas.</span>
+            </label>
+          )}
           <textarea value={guideText} onChange={(event) => { setGuideText(event.target.value); setGuideResult(null); }} rows={6} placeholder={"1. Nome da conquista – explicação\n2. Outra conquista"} className="mt-3 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-amber-400/40" />
           <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" disabled={!guideText.trim()} onClick={searchGuide} className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-xs font-black text-amber-100 disabled:opacity-40">Procurar conquistas</button>
@@ -752,14 +782,14 @@ export default function NewGameAchievementsEditor({
             <div className="mt-4 space-y-3">
               {guideResult.matches.length > 0 ? (
                 <div>
-                  <p className="text-[8px] font-black uppercase tracking-[0.16em] text-white/30">Encontradas ({guideResult.matches.length}) — desmarque o que não for perdível</p>
+                  <p className="text-[8px] font-black uppercase tracking-[0.16em] text-white/30">Encontradas ({guideResult.matches.length}) — desmarque o que não {guideMode === "completed" ? "fez" : "for perdível"}</p>
                   <div className="mt-2 space-y-1.5">
                     {guideResult.matches.map((match) => (
                       <label key={match.achievement.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2">
                         <input type="checkbox" className="mt-0.5 accent-amber-400" checked={Boolean(guideChecked[match.achievement.id])} onChange={(event) => setGuideChecked((current) => ({ ...current, [match.achievement.id]: event.target.checked }))} />
                         <span className="min-w-0">
-                          <span className="block text-xs font-black text-white">{formatAchievementTitle(match.achievement.title)}{match.achievement.isMissable ? " (já marcada)" : ""}</span>
-                          {match.kind === "partial" && <span className="block text-[10px] text-amber-200/70">Nome parecido com “{match.line}” — confira</span>}
+                          <span className="block text-xs font-black text-white">{formatAchievementTitle(match.achievement.title)}{(guideMode === "completed" ? match.achievement.status === "completed" : match.achievement.isMissable) ? " (já marcada)" : ""}</span>
+                          {match.kind !== "exact" && <span className="block text-[10px] text-amber-200/70">Nome parecido com “{match.line}” — confira</span>}
                         </span>
                       </label>
                     ))}
@@ -778,7 +808,7 @@ export default function NewGameAchievementsEditor({
               )}
               {guideResult.matches.length > 0 && (
                 <button type="button" disabled={saving || !guideResult.matches.some((match) => guideChecked[match.achievement.id])} onClick={() => void applyGuide()} className="rounded-xl border border-amber-400/30 bg-amber-500/15 px-4 py-2.5 text-xs font-black text-amber-100 disabled:opacity-40">
-                  {saving ? "Salvando..." : `Marcar ${guideResult.matches.filter((match) => guideChecked[match.achievement.id]).length} como perdíveis e salvar`}
+                  {saving ? "Salvando..." : `Marcar ${guideResult.matches.filter((match) => guideChecked[match.achievement.id]).length} como ${guideMode === "completed" ? "concluídas" : "perdíveis"} e salvar`}
                 </button>
               )}
             </div>
