@@ -3,7 +3,8 @@ import { HttpError } from "../../control/controlServer.ts";
 import { CatalogCache } from "./catalog.ts";
 import { GameDetector, type ResolvedGame, type ScanResult } from "./detector.ts";
 import { GameRepository, type GameSession } from "./repository.ts";
-import { SessionManager } from "./sessions.ts";
+import { SESSION_STARTED, SessionManager } from "./sessions.ts";
+import { createPlayDayHandler } from "./playDay.ts";
 import { windowsSignals, type SystemSignals } from "./signals.ts";
 import { SteamLibrary } from "./steamLibrary.ts";
 import { normalizeTitle } from "./titles.ts";
@@ -207,6 +208,11 @@ export function gamesModule(options: GamesModuleOptions = {}): AgentModule {
           resumeMaxGapMs: context.config.games.resumeMaxGapMs,
         },
       });
+      // Etapa 3 da Jornada: cada sessão iniciada avisa o site do dia de jogo (EP automático).
+      context.events.handle(
+        SESSION_STARTED,
+        createPlayDayHandler({ siteUrl: context.config.site.url, token: () => context.config.site.agentToken, fetchImpl: options.fetchImpl })
+      );
       sessions.restore(now());
       loop();
     },

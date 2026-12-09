@@ -60,6 +60,8 @@ export type FirstJourneyAchievementMeta = {
 
 export type FirstJourneyState = {
   status: "not_started" | "in_progress" | "completed";
+  /** Dia (AAAA-MM-DD) em que a Jornada começou: dias de jogo anteriores não viram EP. */
+  startedAt?: string;
   completedAt?: string;
   achievementIds?: string[];
   achievementMeta?: Record<string, FirstJourneyAchievementMeta>;
