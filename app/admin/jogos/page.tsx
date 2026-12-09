@@ -170,6 +170,14 @@ export default function NewGamesAdminPage() {
   const [draft, setDraft] = useState<Record<string, string> | null>(null);
   const [reviewDrafts, setReviewDrafts] = useState<Record<string, Record<string, string>>>({});
   const [journeyDraftIds, setJourneyDraftIds] = useState<string[]>([]);
+  // Prévia da Jornada em andamento: dias de jogo, conquistas feitas e o EP de cada uma (etapa 3).
+  const [journeyPreview, setJourneyPreview] = useState<{
+    slug: string;
+    playDayCount: number;
+    nextEpisode: number | null;
+    achievements: Array<{ key: string; title: string; earnedDate: string | null; episode: string | null; manual: boolean }>;
+  } | null>(null);
+  const [journeyPreviewError, setJourneyPreviewError] = useState("");
   const [manualAchievementRecords, setManualAchievementRecords] = useState<
     Record<string, { episode?: string; earnedDate?: string }>
   >({});
@@ -549,6 +557,27 @@ export default function NewGamesAdminPage() {
   const journeySelectionFinalized =
     journeyCompleted && Array.isArray(selectedGame?.firstJourney?.achievementIds);
 
+  const previewSlug = selectedGame && journeyActive(selectedGame) ? selectedGame.slug : "";
+  useEffect(() => {
+    if (!previewSlug) return;
+    let cancelled = false;
+    fetch("/api/admin/journey/finish?slug=" + encodeURIComponent(previewSlug), { cache: "no-store" })
+      .then(async (response) => {
+        const payload = await response.json().catch(() => null);
+        if (cancelled) return;
+        if (!response.ok || !payload?.ok) throw new Error(payload?.error || "Não foi possível ler a Jornada.");
+        setJourneyPreviewError("");
+        setJourneyPreview({ slug: previewSlug, playDayCount: payload.playDayCount, nextEpisode: payload.nextEpisode, achievements: payload.achievements ?? [] });
+      })
+      .catch((error) => {
+        if (!cancelled) setJourneyPreviewError(error instanceof Error ? error.message : "Não foi possível ler a Jornada.");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [previewSlug]);
+  const activeJourneyPreview = journeyPreview && journeyPreview.slug === previewSlug ? journeyPreview : null;
+
   async function restoreMouseData() {
     if (restoringMouse) return;
 
@@ -908,16 +937,35 @@ export default function NewGamesAdminPage() {
     try {
       const activating = !journeyActive(selectedGame);
 
+      if (!activating) {
+        // "Zerei o jogo": o servidor conclui a Jornada e grava EP e data de cada conquista feita nela.
+        const count = activeJourneyPreview?.achievements.length ?? 0;
+        if (!window.confirm(`Zerei o jogo?
+
+A Jornada de Estreia será concluída e ${count === 1 ? "1 conquista feita nela aparece" : count + " conquistas feitas nela aparecem"} no site, com EP e data. O que você anotou à mão é mantido.`)) return;
+        const response = await fetch("/api/admin/journey/finish", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          cache: "no-store",
+          body: JSON.stringify({ slug: selectedGame.slug }),
+        });
+        const payload = await response.json().catch(() => null);
+        if (!response.ok || !payload?.ok) {
+          window.alert(payload?.error || "Não foi possível concluir a Jornada. Tente de novo.");
+          return;
+        }
+        // Recarrega para o Admin não regravar a Jornada antiga num próximo salvamento.
+        window.location.reload();
+        return;
+      }
+
       await updateGame(selectedGame.slug, {
-        firstJourney: activating
-          ? { status: "in_progress" }
-          : {
-              status: "completed",
-              completedAt: new Date().toISOString(),
-            },
-        ...(activating
-          ? { status: "progress" }
-          : {}),
+        // O dia de início separa os dias de jogo desta Jornada dos anteriores (EP automático).
+        firstJourney: {
+          status: "in_progress",
+          startedAt: new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date()),
+        },
+        status: "progress",
       });
     } finally {
       setSaving(false);
@@ -1345,6 +1393,43 @@ export default function NewGamesAdminPage() {
                   </div>
                   {!collapsedSections["02"] && (
                     <>
+                  {journeyActive(selectedGame) && (
+                    <div className="mt-5 rounded-2xl border border-red-500/20 bg-black/25 p-4">
+                      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div>
+                          <p className="text-[8px] font-black uppercase tracking-[0.16em] text-red-300/75">Jornada em andamento — escondida do público</p>
+                          <p className="mt-1 text-sm font-black text-white">
+                            {activeJourneyPreview
+                              ? `${activeJourneyPreview.playDayCount} ${activeJourneyPreview.playDayCount === 1 ? "dia de jogo" : "dias de jogo"} · ${activeJourneyPreview.achievements.length} ${activeJourneyPreview.achievements.length === 1 ? "conquista feita" : "conquistas feitas"}${activeJourneyPreview.nextEpisode ? ` · próximo dia de jogo: EP ${activeJourneyPreview.nextEpisode}` : ""}`
+                              : journeyPreviewError || "Lendo a Jornada..."}
+                          </p>
+                          <p className="mt-1 text-[10px] leading-relaxed text-white/35">
+                            Cada dia de jogo é um episódio, a partir do “EP de início”. Contam os dias com conquista e os dias em que o aplicativo viu o jogo aberto.
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => void toggleJourney()}
+                          className="shrink-0 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-100 hover:bg-emerald-400/20 disabled:opacity-50"
+                        >
+                          {saving ? "Concluindo..." : "🏁 Zerei o jogo"}
+                        </button>
+                      </div>
+                      {activeJourneyPreview && activeJourneyPreview.achievements.length > 0 && (
+                        <ul className="mt-3 space-y-1">
+                          {activeJourneyPreview.achievements.map((item) => (
+                            <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/20 px-3 py-1.5 text-[11px]">
+                              <span className="font-black text-white/85">{item.title || item.key}</span>
+                              <span className="text-white/45">
+                                {item.episode ?? "sem EP"}{item.earnedDate ? " · " + item.earnedDate.split("-").reverse().join("/") : ""}{item.manual ? " · anotado" : ""}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  )}
                   <div className="mt-5 grid grid-cols-1 gap-3 md:grid-cols-3">
                     <div className="rounded-xl border border-white/[0.07] bg-black/20 p-4"><p className="text-[8px] font-black uppercase tracking-[0.15em] text-white/25">Ativa</p><p className="mt-2 text-sm font-black">Mostra o aviso de Jornada de Estreia.</p></div>
                     <div className="rounded-xl border border-white/[0.07] bg-black/20 p-4"><p className="text-[8px] font-black uppercase tracking-[0.15em] text-white/25">Desativada</p><p className="mt-2 text-sm font-black">Libera a página normal do jogo.</p></div>

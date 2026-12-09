@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { AchievementRow, AchievementSyncStore, ProgressRow } from "@/lib/agentSync/achievementUnlock";
 import type { GameVersionStore } from "@/lib/agentSync/gameVersion";
 import type { JourneyStore } from "@/lib/agentSync/journey";
+import type { PlayDayStore } from "@/lib/agentSync/playDay";
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
 
 const OWNER_KEY = "default";
@@ -127,6 +128,27 @@ export function supabaseJourneyStore(): JourneyStore {
     async setReview(slug, review) {
       const { error } = await client.from("games").update({ review }).eq("slug", slug);
       if (error) throw error;
+    },
+  };
+}
+
+/** Dias de jogo (Jornada, etapa 3). Insere sem sobrescrever: repetir o mesmo dia não muda nada. */
+export function supabasePlayDayStore(): PlayDayStore {
+  const client = createAdminSupabaseClient();
+  return {
+    async gameExists(slug) {
+      const { data, error } = await client.from("games").select("slug, is_deleted").eq("slug", slug).maybeSingle();
+      if (error) throw error;
+      const row = data as { is_deleted?: boolean } | null;
+      return Boolean(row) && row?.is_deleted !== true;
+    },
+    async addPlayDay(slug, date) {
+      const { data, error } = await client
+        .from("game_play_days")
+        .upsert({ game_slug: slug, play_date: date, source: "agent" }, { onConflict: "game_slug,play_date", ignoreDuplicates: true })
+        .select("play_date");
+      if (error) throw error;
+      return (data ?? []).length > 0;
     },
   };
 }

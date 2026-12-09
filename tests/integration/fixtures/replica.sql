@@ -26,6 +26,12 @@ create table public.games (
   achievement_version text not null default 'official'
     constraint games_achievement_version_check check (achievement_version in ('official', 'unofficial'))
 );
+-- Etapa 3 da Jornada (20261209_dias_de_jogo).
+create table public.game_play_days (
+  game_slug text not null references public.games(slug) on update cascade on delete cascade,
+  play_date date not null, source text not null default 'agent' check (source in ('agent', 'admin')),
+  created_at timestamptz not null default now(), primary key (game_slug, play_date)
+);
 create table public.journey_history_events (
   id uuid primary key default gen_random_uuid(), owner_key text not null, event_type text not null, event_date date not null,
   event_at timestamptz, game_slug text, achievement_id uuid, source_table text not null, source_id text not null,

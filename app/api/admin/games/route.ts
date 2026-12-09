@@ -230,6 +230,7 @@ type FirstJourneyAchievementMeta = {
 
 type FirstJourneyState = {
   status?: "not_started" | "in_progress" | "completed";
+  startedAt?: string;
   completedAt?: string;
   achievementIds?: string[];
   achievementMeta?: Record<string, FirstJourneyAchievementMeta>;
@@ -314,6 +315,9 @@ function normalizeFirstJourney(
 
   return {
     status: value.status as FirstJourneyState["status"],
+    ...(typeof value.startedAt === "string" && /^d{4}-d{2}-d{2}$/.test(value.startedAt.trim())
+      ? { startedAt: value.startedAt.trim() }
+      : {}),
     completedAt:
       typeof value.completedAt === "string" && value.completedAt.trim()
         ? value.completedAt.trim()
