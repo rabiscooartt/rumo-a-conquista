@@ -1,9 +1,11 @@
 // "Zerei o jogo" (Jornada de Estreia, etapa 4): conclui a Jornada e revela o que foi feito nela.
 //
 // As conquistas concluídas durante a Jornada (captadas pelo agente ou marcadas no Admin) entram
-// na Jornada com o EP automático do dia em que foram feitas (etapa 3) e a data. O que já foi
-// anotado à mão (EP, data, link da live) é mantido. Puro: a rota lê e grava o banco.
+// na Jornada com o EP automático e a data. O EP vem da live do YouTube do dia (título "DIA 12",
+// "EP 12"), com o link da live; sem live do jogo, vem da contagem de dias de jogo (etapa 3).
+// O que já foi anotado à mão (EP, data, link da live) é mantido. Puro: a rota lê e grava o banco.
 import { episodeByDay, episodeLabel, startEpisodeNumber } from "../achievements/episodes.ts";
+import { liveForDate, type GameLive } from "../achievements/liveEpisodes.ts";
 
 export type FinishAchievement = {
   /** legacy_id ou id: a mesma chave de achievementMeta e achievementIds. */
@@ -13,7 +15,16 @@ export type FinishAchievement = {
   earnedAt: string | null;
 };
 
-export type FinishPreviewItem = { key: string; title: string; earnedDate: string | null; episode: string | null; manual: boolean };
+export type FinishPreviewItem = {
+  key: string;
+  title: string;
+  earnedDate: string | null;
+  episode: string | null;
+  manual: boolean;
+  /** De onde veio o EP: anotado à mão, live do YouTube ou contagem de dias de jogo. */
+  source: "manual" | "live" | "days" | null;
+  liveUrl: string | null;
+};
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === "object" && !Array.isArray(value));
@@ -27,8 +38,11 @@ export function planJourneyFinish(input: {
   review: unknown;
   achievements: FinishAchievement[];
   playDays: string[];
+  /** Lives do jogo no YouTube com número de EP (vazio: só a contagem de dias). */
+  lives?: GameLive[];
   now: Date;
 }) {
+  const lives = input.lives ?? [];
   const review = isRecord(input.review) ? input.review : {};
   const journey = isRecord(review.__firstJourney) ? review.__firstJourney : {};
   const meta: Record<string, Record<string, unknown>> = isRecord(journey.achievementMeta)
@@ -55,12 +69,17 @@ export function planJourneyFinish(input: {
     const current = meta[item.key] ?? {};
     const manualEpisode = text(current.episode);
     const earnedDate = text(current.date) || (item.earnedAt ? item.earnedAt.slice(0, 10) : "") || null;
+    const live = liveForDate(lives, earnedDate);
+    const counted = episodeLabel(episodes, earnedDate);
+    const episode = manualEpisode || (live ? `EP ${live.number}` : counted);
     return {
       key: item.key,
       title: item.title,
       earnedDate,
-      episode: manualEpisode || episodeLabel(episodes, earnedDate),
+      episode,
       manual: Boolean(manualEpisode),
+      source: manualEpisode ? "manual" : live ? "live" : counted ? "days" : null,
+      liveUrl: text(current.liveUrl) || (!manualEpisode && live ? live.url : null),
     };
   });
 
@@ -68,6 +87,7 @@ export function planJourneyFinish(input: {
     const current = { ...(meta[item.key] ?? {}) };
     if (item.episode) current.episode = item.episode;
     if (item.earnedDate) current.date = item.earnedDate;
+    if (item.liveUrl && !text(current.liveUrl)) current.liveUrl = item.liveUrl;
     meta[item.key] = current;
   }
 
@@ -85,6 +105,13 @@ export function planJourneyFinish(input: {
     firstJourney,
     preview,
     playDayCount: episodes.size,
-    nextEpisode: episodes.size ? Math.max(...episodes.values()) + 1 : startEpisodeNumber(review.__youtubeFirstLiveEpisode),
+    // Com lives do jogo, o próximo EP é a última live + 1; sem elas, o próximo dia de jogo.
+    nextEpisode: lives.length
+      ? Math.max(...lives.map((live) => live.number)) + 1
+      : episodes.size
+        ? Math.max(...episodes.values()) + 1
+        : startEpisodeNumber(review.__youtubeFirstLiveEpisode),
+    episodeSource: lives.length ? ("lives" as const) : ("days" as const),
+    lastLive: lives.length ? lives[lives.length - 1] : null,
   };
 }

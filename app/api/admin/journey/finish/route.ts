@@ -3,6 +3,8 @@ import { rejectUnlessAdmin } from "@/lib/admin-guard";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { invalidatePublicGameData } from "@/lib/publicDataCache";
 import { planJourneyFinish, type FinishAchievement } from "@/lib/journey/finish";
+import { gameLives, type GameLive } from "@/lib/achievements/liveEpisodes";
+import { loadChannelUploads } from "@/lib/youtubeUploads";
 
 // Jornada de Estreia no Admin:
 //  GET  ?slug=  → prévia: dias de jogo, EP de cada conquista já feita e o próximo EP (etapa 3).
@@ -17,7 +19,7 @@ type AchievementRow = { id: string; legacy_id: string | null; title: string | nu
 async function loadPlan(slug: string) {
   const client = createAdminSupabaseClient();
   const [game, achievements, playDays, entries] = await Promise.all([
-    client.from("games").select("slug, review, is_deleted").eq("slug", slug).maybeSingle(),
+    client.from("games").select("slug, title, review, is_deleted").eq("slug", slug).maybeSingle(),
     client
       .from("achievements")
       .select("id, legacy_id, title, achievement_progress(owner_key, status, earned_at)")
@@ -31,7 +33,7 @@ async function loadPlan(slug: string) {
   if (achievements.error) throw achievements.error;
   if (playDays.error) throw playDays.error;
   if (entries.error) throw entries.error;
-  if (!game.data || game.data.is_deleted === true) return { client, plan: null, review: null };
+  if (!game.data || game.data.is_deleted === true) return { client, plan: null, review: null, livesError: null };
 
   const list: FinishAchievement[] = ((achievements.data ?? []) as unknown as AchievementRow[]).map((row) => {
     const progress = (row.achievement_progress ?? []).find((item) => item.owner_key === OWNER_KEY);
@@ -42,6 +44,15 @@ async function loadPlan(slug: string) {
       earnedAt: progress?.earned_at ?? null,
     };
   });
+  // EP pelas lives do YouTube ("DIA 12", "EP 12" no título). Sem YouTube, vale a contagem de dias.
+  let lives: GameLive[] = [];
+  let livesError: string | null = null;
+  try {
+    lives = gameLives(await loadChannelUploads(), String(game.data.title ?? ""));
+  } catch (error) {
+    livesError = error instanceof Error ? error.message : "YouTube indisponível";
+    console.warn("[Jornada] lives do YouTube:", livesError);
+  }
   const plan = planJourneyFinish({
     review: game.data.review,
     achievements: list,
@@ -49,9 +60,10 @@ async function loadPlan(slug: string) {
       ...(playDays.data ?? []).map((row) => String(row.play_date)),
       ...(entries.data ?? []).map((row) => String(row.date)),
     ],
+    lives,
     now: new Date(),
   });
-  return { client, plan, review: game.data.review as unknown };
+  return { client, plan, review: game.data.review as unknown, livesError };
 }
 
 function journeyStatus(review: unknown) {
@@ -67,10 +79,18 @@ export async function GET(request: Request) {
   const slug = new URL(request.url).searchParams.get("slug")?.trim() ?? "";
   if (!SLUG.test(slug)) return NextResponse.json({ error: "Jogo inválido." }, { status: 400 });
   try {
-    const { plan } = await loadPlan(slug);
+    const { plan, livesError } = await loadPlan(slug);
     if (!plan) return NextResponse.json({ error: "Jogo não encontrado." }, { status: 404 });
     return NextResponse.json(
-      { ok: true, playDayCount: plan.playDayCount, nextEpisode: plan.nextEpisode, achievements: plan.preview },
+      {
+        ok: true,
+        playDayCount: plan.playDayCount,
+        nextEpisode: plan.nextEpisode,
+        episodeSource: plan.episodeSource,
+        lastLive: plan.lastLive ? { number: plan.lastLive.number, date: plan.lastLive.date, url: plan.lastLive.url } : null,
+        livesError,
+        achievements: plan.preview,
+      },
       { headers: { "Cache-Control": "no-store" } }
     );
   } catch (error) {

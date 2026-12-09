@@ -175,7 +175,10 @@ export default function NewGamesAdminPage() {
     slug: string;
     playDayCount: number;
     nextEpisode: number | null;
-    achievements: Array<{ key: string; title: string; earnedDate: string | null; episode: string | null; manual: boolean }>;
+    episodeSource: "lives" | "days";
+    lastLive: { number: number; date: string; url: string } | null;
+    livesError: string | null;
+    achievements: Array<{ key: string; title: string; earnedDate: string | null; episode: string | null; manual: boolean; source: "manual" | "live" | "days" | null; liveUrl: string | null }>;
   } | null>(null);
   const [journeyPreviewError, setJourneyPreviewError] = useState("");
   const [manualAchievementRecords, setManualAchievementRecords] = useState<
@@ -567,7 +570,15 @@ export default function NewGamesAdminPage() {
         if (cancelled) return;
         if (!response.ok || !payload?.ok) throw new Error(payload?.error || "Não foi possível ler a Jornada.");
         setJourneyPreviewError("");
-        setJourneyPreview({ slug: previewSlug, playDayCount: payload.playDayCount, nextEpisode: payload.nextEpisode, achievements: payload.achievements ?? [] });
+        setJourneyPreview({
+          slug: previewSlug,
+          playDayCount: payload.playDayCount,
+          nextEpisode: payload.nextEpisode,
+          episodeSource: payload.episodeSource === "lives" ? "lives" : "days",
+          lastLive: payload.lastLive ?? null,
+          livesError: payload.livesError ?? null,
+          achievements: payload.achievements ?? [],
+        });
       })
       .catch((error) => {
         if (!cancelled) setJourneyPreviewError(error instanceof Error ? error.message : "Não foi possível ler a Jornada.");
@@ -1400,11 +1411,13 @@ A Jornada de Estreia será concluída e ${count === 1 ? "1 conquista feita nela 
                           <p className="text-[8px] font-black uppercase tracking-[0.16em] text-red-300/75">Jornada em andamento — escondida do público</p>
                           <p className="mt-1 text-sm font-black text-white">
                             {activeJourneyPreview
-                              ? `${activeJourneyPreview.playDayCount} ${activeJourneyPreview.playDayCount === 1 ? "dia de jogo" : "dias de jogo"} · ${activeJourneyPreview.achievements.length} ${activeJourneyPreview.achievements.length === 1 ? "conquista feita" : "conquistas feitas"}${activeJourneyPreview.nextEpisode ? ` · próximo dia de jogo: EP ${activeJourneyPreview.nextEpisode}` : ""}`
+                              ? `${activeJourneyPreview.playDayCount} ${activeJourneyPreview.playDayCount === 1 ? "dia de jogo" : "dias de jogo"} · ${activeJourneyPreview.achievements.length} ${activeJourneyPreview.achievements.length === 1 ? "conquista feita" : "conquistas feitas"}${activeJourneyPreview.nextEpisode ? ` · próximo episódio: EP ${activeJourneyPreview.nextEpisode}` : ""}`
                               : journeyPreviewError || "Lendo a Jornada..."}
                           </p>
                           <p className="mt-1 text-[10px] leading-relaxed text-white/35">
-                            Cada dia de jogo é um episódio, a partir do “EP de início”. Contam os dias do mapa de atividade, os dias com conquista e os dias em que o aplicativo viu o jogo aberto.
+                            {activeJourneyPreview?.episodeSource === "lives" && activeJourneyPreview.lastLive
+                              ? <>O EP vem das lives do YouTube: cada conquista recebe o EP da live do dia em que foi feita. Última live: <a href={activeJourneyPreview.lastLive.url} target="_blank" rel="noreferrer" className="underline decoration-white/30 hover:text-white">EP {activeJourneyPreview.lastLive.number} · {activeJourneyPreview.lastLive.date.split("-").reverse().join("/")}</a>. Sem live no dia, vale a contagem de dias de jogo.</>
+                              : <>Sem lives deste jogo com “DIA” ou “EP” no título{activeJourneyPreview?.livesError ? " (YouTube indisponível agora)" : ""}: cada dia de jogo é um episódio, a partir do “EP de início”. Contam os dias do mapa de atividade, os dias com conquista e os dias em que o aplicativo viu o jogo aberto.</>}
                           </p>
                         </div>
                         <button
@@ -1422,7 +1435,7 @@ A Jornada de Estreia será concluída e ${count === 1 ? "1 conquista feita nela 
                             <li key={item.key} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/[0.06] bg-black/20 px-3 py-1.5 text-[11px]">
                               <span className="font-black text-white/85">{item.title || item.key}</span>
                               <span className="text-white/45">
-                                {item.episode ?? "sem EP"}{item.earnedDate ? " · " + item.earnedDate.split("-").reverse().join("/") : ""}{item.manual ? " · anotado" : ""}
+                                {item.liveUrl ? <a href={item.liveUrl} target="_blank" rel="noreferrer" className="underline decoration-white/20 hover:text-white">{item.episode ?? "sem EP"}</a> : (item.episode ?? "sem EP")}{item.earnedDate ? " · " + item.earnedDate.split("-").reverse().join("/") : ""}{item.source === "manual" ? " · anotado" : item.source === "live" ? " · live" : item.source === "days" ? " · pela contagem" : ""}
                               </span>
                             </li>
                           ))}
