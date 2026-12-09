@@ -34,7 +34,15 @@ export function planJourneyFinish(input: {
   const meta: Record<string, Record<string, unknown>> = isRecord(journey.achievementMeta)
     ? Object.fromEntries(Object.entries(journey.achievementMeta).map(([key, value]) => [key, isRecord(value) ? { ...value } : {}]))
     : {};
-  const completed = input.achievements.filter((item) => item.status === "completed" && item.key.trim());
+  // Feitas na Jornada: as concluídas (captadas pelo agente ou marcadas no Admin) e as já anotadas
+  // na Jornada (caderno do app, Admin), mesmo sem o progresso concluído.
+  const previousIds = Array.isArray(journey.achievementIds) ? journey.achievementIds.map((id) => String(id).trim()).filter(Boolean) : [];
+  const annotated = new Set([...previousIds, ...Object.keys(meta)]);
+  const byKey = new Map(input.achievements.map((item) => [item.key, item]));
+  const completed: FinishAchievement[] = [
+    ...input.achievements.filter((item) => item.key.trim() && (item.status === "completed" || annotated.has(item.key))),
+    ...[...annotated].filter((key) => !byKey.has(key)).map((key) => ({ key, title: key, status: "completed", earnedAt: null })),
+  ];
   // Dias de jogo antes do início da Jornada (jogo já aberto antes) não viram EP.
   const startedAt = text(journey.startedAt);
   const episodes = episodeByDay({
@@ -63,7 +71,6 @@ export function planJourneyFinish(input: {
     meta[item.key] = current;
   }
 
-  const previousIds = Array.isArray(journey.achievementIds) ? journey.achievementIds.map((id) => String(id).trim()).filter(Boolean) : [];
   const achievementIds = [...new Set([...previousIds, ...preview.map((item) => item.key)])];
   const firstJourney = {
     status: "completed" as const,

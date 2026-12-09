@@ -122,3 +122,26 @@ test("agente: a sessão iniciada avisa o dia (fuso do site), sem token adia, sem
   const noToken = createPlayDayHandler({ siteUrl: "http://site", token: () => "", fetchImpl });
   await assert.rejects(noToken(event({ slug: "mhw" }), ctx), DeferEventError);
 });
+
+test("conquista anotada na Jornada (caderno) conta como feita e mantém EP e data; os dias do mapa entram na contagem", () => {
+  const plan = planJourneyFinish({
+    review: {
+      __firstJourney: {
+        status: "in_progress",
+        achievementIds: ["caderno"],
+        achievementMeta: { caderno: { date: "2026-12-05", episode: "EP 1" } },
+      },
+    },
+    achievements: [
+      { key: "caderno", title: "Do caderno", status: "locked", earnedAt: null },
+      { key: "nada", title: "Nada", status: "locked", earnedAt: null },
+    ],
+    // Dias do mapa de atividade (journey_entries) chegam junto com os avisados pelo agente.
+    playDays: ["2026-05-10", "2026-05-11", "2026-05-10"],
+    now: new Date("2026-12-09T12:00:00Z"),
+  });
+  assert.deepEqual(plan.preview, [{ key: "caderno", title: "Do caderno", earnedDate: "2026-12-05", episode: "EP 1", manual: true }]);
+  assert.equal(plan.playDayCount, 3, "10/05, 11/05 e 05/12");
+  assert.equal(plan.nextEpisode, 4);
+  assert.deepEqual(plan.firstJourney.achievementIds, ["caderno"]);
+});
