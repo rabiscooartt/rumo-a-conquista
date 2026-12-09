@@ -206,6 +206,7 @@ export function achievementsModule(options: AchievementsModuleOptions = {}): Age
         state: context.state,
         log: context.log.child("site-achievements"),
         fetchImpl: options.fetchImpl,
+        token: () => config.site.agentToken,
       });
       context.services.provide<SiteAchievementsCache>("siteAchievements", siteAchievements);
 

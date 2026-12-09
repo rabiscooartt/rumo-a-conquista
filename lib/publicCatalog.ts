@@ -1,6 +1,7 @@
 import "server-only";
 
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
+import { journeyHidesProgress, publicProgress } from "@/lib/achievements/journeyPrivacy";
 import { loadBacklogOrders } from "@/lib/backlogOrder";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 
@@ -53,7 +54,9 @@ function reviewText(review: unknown, key: string) {
 
 async function loadAchievementsBySlug(
   client: ReturnType<typeof createAdminSupabaseClient>,
-  slugs: string[]
+  slugs: string[],
+  /** Jogos com a Jornada em andamento: progresso escondido do público. */
+  hiddenProgressSlugs: Set<string>
 ) {
   const { data, error } = await client
     .from("achievements")
@@ -68,7 +71,15 @@ async function loadAchievementsBySlug(
 
   const achievementsBySlug: Record<string, unknown[]> = {};
   for (const achievement of data ?? []) {
-    (achievementsBySlug[achievement.game_slug] ??= []).push(achievement);
+    const row = hiddenProgressSlugs.has(achievement.game_slug)
+      ? {
+          ...achievement,
+          achievement_progress: (achievement.achievement_progress ?? []).map((progress) =>
+            publicProgress(progress, true)
+          ),
+        }
+      : achievement;
+    (achievementsBySlug[achievement.game_slug] ??= []).push(row);
   }
 
   return achievementsBySlug;
@@ -76,7 +87,12 @@ async function loadAchievementsBySlug(
 
 export async function loadPublicCatalog({
   includeAchievements = false,
-}: { includeAchievements?: boolean } = {}) {
+  revealJourneyProgress = false,
+}: {
+  includeAchievements?: boolean;
+  /** Só para o agente autenticado: vê os desbloqueios da Jornada em andamento (Maestria). */
+  revealJourneyProgress?: boolean;
+} = {}) {
   const client = createAdminSupabaseClient();
   const { data, error } = await client
     .from("games")
@@ -127,7 +143,15 @@ export async function loadPublicCatalog({
   }));
 
   const achievementsBySlug = includeAchievements
-    ? await loadAchievementsBySlug(client, games.map((game) => game.slug))
+    ? await loadAchievementsBySlug(
+        client,
+        games.map((game) => game.slug),
+        new Set(
+          revealJourneyProgress
+            ? []
+            : games.filter((game) => journeyHidesProgress(game.review)).map((game) => game.slug)
+        )
+      )
     : undefined;
 
   return { games, ...(achievementsBySlug ? { achievementsBySlug } : {}) };
