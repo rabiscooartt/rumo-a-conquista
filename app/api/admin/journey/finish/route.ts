@@ -16,7 +16,7 @@ type AchievementRow = { id: string; legacy_id: string | null; title: string | nu
 
 async function loadPlan(slug: string) {
   const client = createAdminSupabaseClient();
-  const [game, achievements, playDays] = await Promise.all([
+  const [game, achievements, playDays, entries] = await Promise.all([
     client.from("games").select("slug, review, is_deleted").eq("slug", slug).maybeSingle(),
     client
       .from("achievements")
@@ -24,10 +24,13 @@ async function loadPlan(slug: string) {
       .eq("game_slug", slug)
       .order("sort_order", { ascending: true }),
     client.from("game_play_days").select("play_date").eq("game_slug", slug),
+    // Os dias do mapa de atividade (registros de jogo) também são dias de jogo.
+    client.from("journey_entries").select("date").eq("gameSlug", slug).not("date", "is", null),
   ]);
   if (game.error) throw game.error;
   if (achievements.error) throw achievements.error;
   if (playDays.error) throw playDays.error;
+  if (entries.error) throw entries.error;
   if (!game.data || game.data.is_deleted === true) return { client, plan: null, review: null };
 
   const list: FinishAchievement[] = ((achievements.data ?? []) as unknown as AchievementRow[]).map((row) => {
@@ -42,7 +45,10 @@ async function loadPlan(slug: string) {
   const plan = planJourneyFinish({
     review: game.data.review,
     achievements: list,
-    playDays: (playDays.data ?? []).map((row) => String(row.play_date)),
+    playDays: [
+      ...(playDays.data ?? []).map((row) => String(row.play_date)),
+      ...(entries.data ?? []).map((row) => String(row.date)),
+    ],
     now: new Date(),
   });
   return { client, plan, review: game.data.review as unknown };

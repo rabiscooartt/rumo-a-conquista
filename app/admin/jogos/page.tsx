@@ -1404,7 +1404,7 @@ A Jornada de Estreia será concluída e ${count === 1 ? "1 conquista feita nela 
                               : journeyPreviewError || "Lendo a Jornada..."}
                           </p>
                           <p className="mt-1 text-[10px] leading-relaxed text-white/35">
-                            Cada dia de jogo é um episódio, a partir do “EP de início”. Contam os dias com conquista e os dias em que o aplicativo viu o jogo aberto.
+                            Cada dia de jogo é um episódio, a partir do “EP de início”. Contam os dias do mapa de atividade, os dias com conquista e os dias em que o aplicativo viu o jogo aberto.
                           </p>
                         </div>
                         <button
