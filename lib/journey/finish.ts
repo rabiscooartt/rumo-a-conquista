@@ -74,7 +74,7 @@ export function planJourneyFinish(input: {
   };
 
   return {
-    review: { ...review, __firstJourney: firstJourney },
+    review: { ...review, __firstJourney: firstJourney } as Record<string, unknown>,
     firstJourney,
     preview,
     playDayCount: episodes.size,
