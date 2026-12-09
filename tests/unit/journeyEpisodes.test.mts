@@ -140,7 +140,7 @@ test("conquista anotada na Jornada (caderno) conta como feita e mantém EP e dat
     playDays: ["2026-05-10", "2026-05-11", "2026-05-10"],
     now: new Date("2026-12-09T12:00:00Z"),
   });
-  assert.deepEqual(plan.preview, [{ key: "caderno", title: "Do caderno", earnedDate: "2026-12-05", episode: "EP 1", manual: true }]);
+  assert.deepEqual(plan.preview, [{ key: "caderno", title: "Do caderno", earnedDate: "2026-12-05", episode: "EP 1", manual: true, source: "manual", liveUrl: null }]);
   assert.equal(plan.playDayCount, 3, "10/05, 11/05 e 05/12");
   assert.equal(plan.nextEpisode, 4);
   assert.deepEqual(plan.firstJourney.achievementIds, ["caderno"]);
