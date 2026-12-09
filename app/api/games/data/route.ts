@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { games as legacyGames } from "@/data/games";
+import { journeyHidesProgress, publicProgress } from "@/lib/achievements/journeyPrivacy";
 
 const OWNER_KEY = "default";
 
@@ -287,8 +288,12 @@ export async function GET(request: NextRequest) {
         ? achievementRows.map((achievement) =>
             normalizeAchievement(
               achievement,
-              (achievement.achievement_progress ?? []).find(
-                (progress) => progress.owner_key === OWNER_KEY
+              // Jornada em andamento: os desbloqueios do agente ficam escondidos até o jogo ser zerado.
+              publicProgress(
+                (achievement.achievement_progress ?? []).find(
+                  (progress) => progress.owner_key === OWNER_KEY
+                ),
+                journeyHidesProgress(effectiveReviewRecord)
               )
             )
           )

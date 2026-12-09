@@ -6,6 +6,7 @@ import { HOME_CATALOG_CACHE_TAG } from "@/lib/homeInitialData";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { SiteGame } from "@/lib/useSiteGames";
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
+import { journeyHidesProgress, publicProgress } from "@/lib/achievements/journeyPrivacy";
 
 const OWNER_KEY = "default";
 
@@ -195,8 +196,12 @@ async function loadPublicGamePageUncached(slug: string): Promise<SiteGame | null
       ? rows.map((achievement) =>
           normalizeAchievement(
             achievement,
-            (achievement.achievement_progress ?? []).find(
-              (progress) => progress.owner_key === OWNER_KEY
+            // Jornada em andamento: os desbloqueios do agente ficam escondidos até o jogo ser zerado.
+            publicProgress(
+              (achievement.achievement_progress ?? []).find(
+                (progress) => progress.owner_key === OWNER_KEY
+              ),
+              journeyHidesProgress(effectiveReview)
             )
           )
         )

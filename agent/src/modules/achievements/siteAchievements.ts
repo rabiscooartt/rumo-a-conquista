@@ -57,15 +57,17 @@ export class SiteAchievementsCache {
   private readonly log: Logger;
   private readonly fetchImpl: typeof fetch;
   private readonly ttlMs: number;
+  private readonly token: () => string;
   private snapshot: Snapshot;
   private versions: Record<string, LocalVersion>;
 
-  constructor(options: { siteUrl: string; state: StateLike; log: Logger; fetchImpl?: typeof fetch; ttlMs?: number }) {
+  constructor(options: { siteUrl: string; state: StateLike; log: Logger; fetchImpl?: typeof fetch; ttlMs?: number; token?: () => string }) {
     this.siteUrl = options.siteUrl;
     this.state = options.state;
     this.log = options.log;
     this.fetchImpl = options.fetchImpl ?? fetch;
     this.ttlMs = options.ttlMs ?? 10 * 60_000;
+    this.token = options.token ?? (() => "");
     this.snapshot = this.state.get<Snapshot>("siteAchievements") ?? { fetchedAt: null, bySlug: {} };
     this.versions = this.state.get<Record<string, LocalVersion>>("gameVersions") ?? {};
   }
@@ -128,7 +130,13 @@ export class SiteAchievementsCache {
     if (!force && this.snapshot.fetchedAt && Date.now() - this.snapshot.fetchedAt < this.ttlMs) return true;
     try {
       const response = await this.fetchImpl(`${this.siteUrl}/api/games/catalog?achievements=1`, {
-        headers: { "user-agent": USER_AGENT, accept: "application/json" },
+        // Com o token, o site entrega também os desbloqueios da Jornada em andamento,
+        // que o público não vê: a Maestria precisa deles.
+        headers: {
+          "user-agent": USER_AGENT,
+          accept: "application/json",
+          ...(this.token() ? { authorization: `Bearer ${this.token()}` } : {}),
+        },
         signal: AbortSignal.timeout(15_000),
       });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);

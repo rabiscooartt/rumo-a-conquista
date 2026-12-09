@@ -1,0 +1,21 @@
+// Jornada de Estreia em andamento: o agente registra os desbloqueios em silêncio.
+// Nas páginas públicas eles ficam escondidos (como bloqueados) até o jogo ser zerado;
+// ao concluir a Jornada, aparecem com a data registrada. O Admin e o agente veem tudo.
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+/** true quando a Jornada de Estreia do jogo (games.review.__firstJourney) está em andamento. */
+export function journeyHidesProgress(review: unknown): boolean {
+  return isRecord(review) && isRecord(review.__firstJourney) && review.__firstJourney.status === "in_progress";
+}
+
+/** Progresso como o público deve ver: durante a Jornada, sem conclusão nem data. */
+export function publicProgress<P extends { status?: string | null; earned_at?: string | null }>(
+  progress: P | undefined,
+  hide: boolean
+): P | undefined {
+  if (!hide || !progress) return progress;
+  return { ...progress, status: "locked", earned_at: null };
+}
