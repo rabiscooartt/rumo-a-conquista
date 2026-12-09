@@ -1,13 +1,14 @@
 // Lista colada de um guia (ex.: resposta do ChatGPT com as conquistas perdíveis de um jogo).
 // O Admin cola o texto; aqui cada linha vira um nome e é procurada entre as conquistas do jogo.
 // Nada é marcado sozinho: o resultado volta para o Admin conferir antes de salvar.
+import { findSimilarAchievements } from "./similarity.ts";
 
 export type GuideMatch<T> = {
   /** Linha do guia, já limpa (sem numeração, marcadores e explicação). */
   line: string;
   achievement: T;
-  /** exact = mesmo nome; partial = um nome contém o outro (conferir com atenção). */
-  kind: "exact" | "partial";
+  /** exact = mesmo nome; partial = um nome contém o outro; similar = nome parecido (conferir com atenção). */
+  kind: "exact" | "partial" | "similar";
 };
 
 export type GuideMatchResult<T> = {
@@ -93,5 +94,30 @@ export function matchGuideList<T extends { title: string }>(
     unmatched.push(line);
   }
 
+  return { matches, unmatched };
+}
+
+/**
+ * Lista de conquistas já feitas (anotada do jogo, de prints ou do ChatGPT). Igual a matchGuideList,
+ * e o que sobra ainda procura a conquista mais parecida no nome e na descrição: só quando ela é
+ * claramente a melhor (0,1 acima da segunda; o Admin confere antes de salvar) e ainda não foi usada.
+ */
+export function matchCompletedList<T extends { title: string; description?: string }>(
+  names: string[],
+  achievements: T[]
+): GuideMatchResult<T> {
+  const base = matchGuideList(names, achievements);
+  const used = new Set(base.matches.map((match) => match.achievement));
+  const matches = [...base.matches];
+  const unmatched: string[] = [];
+  for (const line of base.unmatched) {
+    const [best, second] = findSimilarAchievements(line, achievements.filter((item) => !used.has(item)), 2);
+    if (best && (!second || best.score - second.score >= 0.1)) {
+      used.add(best.achievement);
+      matches.push({ line, achievement: best.achievement, kind: "similar" });
+    } else {
+      unmatched.push(line);
+    }
+  }
   return { matches, unmatched };
 }

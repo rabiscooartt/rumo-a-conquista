@@ -29,3 +29,19 @@ test("devolve no máximo três, da mais parecida para a menos", () => {
   assert.equal(found.length, 3);
   assert.ok(found[0].score >= found[2].score);
 });
+
+test("colar concluídas: nome exato, parecido e pela descrição; o resto fica de fora", async () => {
+  const { matchCompletedList, parseGuideList } = await import("../../lib/achievements/guideList.ts");
+  const list = [
+    { title: "Tenha 1.000.000 de Zennys", description: "Junte um milhão de zenny." },
+    { title: "Caçador Novato", description: "Complete a primeira missão." },
+    { title: "Mestre do Arco", description: "Derrote 50 monstros grandes usando o arco." },
+  ];
+  const result = matchCompletedList(parseGuideList("1. Tenha 1.000.000 de Zennys\n2. cacador novato\n3. derrotei 50 monstros com arco\n4. Pescador lendário"), list);
+  assert.deepEqual(result.matches.map((m) => [m.achievement.title, m.kind]), [
+    ["Tenha 1.000.000 de Zennys", "exact"],
+    ["Caçador Novato", "exact"],
+    ["Mestre do Arco", "similar"],
+  ]);
+  assert.deepEqual(result.unmatched, ["Pescador lendário"]);
+});
