@@ -16,6 +16,7 @@ function todayInSaoPaulo() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 import { findSimilarAchievements, type SimilarAchievement } from "@/lib/achievements/similarity";
+import { mergeSteamAchievements, type SteamAchievement, type SteamRank, type SteamSyncResult } from "@/lib/achievements/steamSync";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
 type AchievementStatus = "locked" | "progress" | "completed";
@@ -168,7 +169,7 @@ function toSavePayload(achievements: EditableAchievement[]): FlexibleAchievement
       earnedDate: readText(achievement.earnedDate, "").trim(),
       image: achievement.image.trim(),
       source: achievement.isExophase
-        ? "exophase"
+        ? readText(achievement.source, "").trim().toLowerCase() === "steam" ? "steam" : "exophase"
         : readText(achievement.source, "").trim().toLowerCase() === "exophase"
           ? "manual"
           : readText(achievement.source, "manual").trim() || "manual",
@@ -245,6 +246,12 @@ export default function NewGameAchievementsEditor({
   const [guideChecked, setGuideChecked] = useState<Record<string, boolean>>({});
   // "Colar perdíveis" e "Colar concluídas" usam o mesmo painel.
   const [guideMode, setGuideMode] = useState<"missable" | "completed">("missable");
+  // Sincronizar Steam: busca, mostra o resumo e só salva depois de confirmar.
+  const [steamOpen, setSteamOpen] = useState(false);
+  const [steamBusy, setSteamBusy] = useState(false);
+  const [steamAppId, setSteamAppId] = useState("");
+  const [steamNotice, setSteamNotice] = useState("");
+  const [steamPlan, setSteamPlan] = useState<{ appId: string; name: string; list: SteamAchievement[]; rejected: Set<string>; result: SteamSyncResult<EditableAchievement> } | null>(null);
   const [doneDate, setDoneDate] = useState(todayInSaoPaulo);
   // Anotar conquista: avisa se já existe uma parecida e, se não, sugere título, descrição e rank.
   const [noteOpen, setNoteOpen] = useState(false);
@@ -599,6 +606,69 @@ export default function NewGameAchievementsEditor({
     else setFlagFilter("missable");
   }
 
+  async function searchSteam() {
+    setSteamBusy(true);
+    setSteamNotice("");
+    setSteamPlan(null);
+    try {
+      const query = steamAppId.trim() ? `appid=${encodeURIComponent(steamAppId.trim())}` : `title=${encodeURIComponent(game.title)}`;
+      const response = await fetch(`/api/admin/steam-achievements?${query}`, { cache: "no-store" });
+      const payload = await response.json().catch(() => ({}));
+      if (payload.appId) setSteamAppId(String(payload.appId));
+      if (!response.ok) throw new Error(payload.error || "Não foi possível ler a Steam.");
+      const list = (payload.achievements ?? []) as SteamAchievement[];
+      const rejected = new Set<string>();
+      setSteamPlan({ appId: String(payload.appId), name: String(payload.name ?? ""), list, rejected, result: planSteam(list, rejected) });
+    } catch (error) {
+      setSteamNotice(error instanceof Error ? error.message : "Não foi possível ler a Steam.");
+    } finally {
+      setSteamBusy(false);
+    }
+  }
+
+  function toggleSteamPair(pairKey: string) {
+    if (!steamPlan) return;
+    const rejected = new Set(steamPlan.rejected);
+    if (rejected.has(pairKey)) rejected.delete(pairKey);
+    else rejected.add(pairKey);
+    setSteamPlan({ ...steamPlan, rejected, result: planSteam(steamPlan.list, rejected) });
+  }
+
+  function planSteam(list: SteamAchievement[], rejected: Set<string>) {
+    return mergeSteamAchievements(achievements, list, (item, rank: SteamRank) => ({
+        id: `${game.slug}-achievement-${crypto.randomUUID()}`,
+        title: item.name,
+        description: item.description,
+        trophy: rankToTrophy(rank),
+        difficulty: rank,
+        status: "locked" as AchievementStatus,
+        image: "",
+        source: "steam",
+        externalId: item.apiName,
+        officialImage: item.icon || undefined,
+        isCustom: false,
+        isHidden: false,
+        isOnline: false,
+        isSecret: item.hidden,
+        isMissable: false,
+        isExophase: true,
+      }), rejected);
+  }
+
+  async function applySteam() {
+    if (!steamPlan) return;
+    const next = steamPlan.result.achievements.map((item) => ({ ...item, trophy: rankToTrophy(item.difficulty) }));
+    setAchievements(next);
+    const ok = await saveAchievements(next);
+    if (!ok) {
+      setAchievements(achievements);
+      setSteamNotice("Não foi possível salvar. Tente de novo.");
+      return;
+    }
+    setSteamNotice(`Sincronizado com a Steam: ${steamPlan.result.updated} atualizadas, ${steamPlan.result.added} novas.`);
+    setSteamPlan(null);
+  }
+
   function useAutomaticImage(id: string, title: string) {
     const image = `/images/games/${game.slug}/achievements/${slugify(title || "conquista")}.png`;
     updateAchievement(id, { image });
@@ -670,6 +740,9 @@ export default function NewGameAchievementsEditor({
           </button>
           <button type="button" onClick={() => { if (guideOpen && guideMode === "missable") { closeGuide(); return; } closeGuide(); setGuideMode("missable"); setGuideOpen(true); }} className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-xs font-black text-amber-200">
             {guideOpen && guideMode === "missable" ? "Fechar lista de perdíveis" : "Colar perdíveis"}
+          </button>
+          <button type="button" onClick={() => { setSteamOpen((value) => !value); setSteamPlan(null); setSteamNotice(""); }} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-4 py-2.5 text-xs font-black text-sky-200">
+            {steamOpen ? "Fechar Steam" : "⟳ Sincronizar Steam"}
           </button>
           <button type="button" onClick={copyNames} className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-2.5 text-xs font-black text-violet-200">
             Copiar nomes
@@ -758,6 +831,49 @@ export default function NewGameAchievementsEditor({
         </div>
       )}
 
+      {steamOpen && (
+        <div className="mt-3 rounded-2xl border border-sky-400/25 bg-black/30 p-4">
+          <p className="text-sm font-black text-white">Sincronizar com a Steam</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-white/40">
+            Puxa todas as conquistas deste jogo na Steam: nome e descrição em português, ícone, secretas e o rank pela raridade. As que já existem são atualizadas e mantêm status, data, imagem e marcações; as que faltam entram bloqueadas. Nada é salvo antes de você confirmar.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <input value={steamAppId} onChange={(event) => { setSteamAppId(event.target.value.replace(/\D/g, "")); setSteamPlan(null); }} placeholder="ID da Steam (opcional)" inputMode="numeric" className="w-44 rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-sky-400/40" />
+            <button type="button" disabled={steamBusy} onClick={() => void searchSteam()} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-4 py-2.5 text-xs font-black text-sky-100 disabled:opacity-40">{steamBusy ? "Buscando na Steam..." : "Buscar na Steam"}</button>
+          </div>
+          {steamNotice && <p className="mt-3 text-xs font-bold text-sky-100/80">{steamNotice}</p>}
+          {steamPlan && (
+            <div className="mt-4 space-y-2 text-xs text-white/60">
+              <p className="font-black text-white">{steamPlan.name} · ID {steamPlan.appId} · {steamPlan.list.length} conquistas na Steam</p>
+              <p>{steamPlan.result.updated} já existem e serão atualizadas · {steamPlan.result.added} novas entram bloqueadas.</p>
+              {(steamPlan.result.similar.length > 0 || steamPlan.rejected.size > 0) && (
+                <details className="rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2">
+                  <summary className="cursor-pointer font-bold text-sky-200/80">{steamPlan.result.similar.length} achadas pelo texto parecido — confira e desmarque as erradas</summary>
+                  <div className="mt-2 space-y-1.5">
+                    {[...steamPlan.result.similar.map((pair) => ({ ...pair, on: true })), ...[...steamPlan.rejected].map((pairKey) => ({ pairKey, before: achievements.find((item) => item.id === pairKey.split("|")[0])?.title ?? "", after: steamPlan.list.find((item) => item.apiName === pairKey.split("|")[1])?.name ?? "", description: "", on: false }))].map((pair) => (
+                      <label key={pair.pairKey} className="flex cursor-pointer items-start gap-3 text-[11px]">
+                        <input type="checkbox" className="mt-0.5 accent-sky-400" checked={pair.on} onChange={() => toggleSteamPair(pair.pairKey)} />
+                        <span className="min-w-0 text-white/55">{formatAchievementTitle(pair.before)} <span className="text-white/30">→</span> <span className="font-black text-white">{pair.after}</span>{pair.description ? <span className="text-white/35"> · {pair.description}</span> : null}</span>
+                      </label>
+                    ))}
+                  </div>
+                </details>
+              )}
+              {steamPlan.result.notOnSteam.length > 0 && (
+                <details className="rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2">
+                  <summary className="cursor-pointer font-bold text-amber-200/80">{steamPlan.result.notOnSteam.length} do site não estão na Steam (ficam como estão)</summary>
+                  <ul className="mt-2 space-y-1 text-[11px] text-white/45">
+                    {steamPlan.result.notOnSteam.map((item) => <li key={item.id}>• {formatAchievementTitle(item.title)}</li>)}
+                  </ul>
+                </details>
+              )}
+              <p className="text-[10px] text-white/35">Se o jogo não for este, informe o ID da Steam (o número no endereço da loja) e busque de novo.</p>
+              <button type="button" disabled={saving} onClick={() => void applySteam()} className="rounded-xl border border-sky-400/30 bg-sky-500/15 px-4 py-2.5 text-xs font-black text-sky-100 disabled:opacity-40">{saving ? "Salvando..." : "Aplicar e salvar"}</button>
+            </div>
+          )}
+        </div>
+      )}
+
       {guideOpen && (
         <div className="mt-3 rounded-2xl border border-amber-400/25 bg-black/30 p-4">
           <p className="text-sm font-black text-white">{guideMode === "completed" ? "Colar conquistas concluídas" : "Colar lista de perdíveis"}</p>
@@ -840,7 +956,7 @@ export default function NewGameAchievementsEditor({
             ? "rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-2 text-xs font-black text-violet-100"
             : "rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-black text-white/45"}
         >
-          ◉ Exophase
+          ◉ Steam
         </button>
         {([
           ["online", `🌐 Online ${onlineCount}`],
@@ -912,7 +1028,7 @@ export default function NewGameAchievementsEditor({
                       <p className="truncate text-sm font-black text-white">{formatAchievementTitle(achievement.title)}</p>
                       <p className="mt-1 flex flex-wrap items-center gap-1 text-[8px] font-black uppercase tracking-[0.14em] text-white/25">
                         <TrophyIcon rank={achievement.difficulty} className="inline-block h-4 w-4 align-middle" />
-                        {achievement.isExophase ? " • Exophase" : ""}
+                        {achievement.isExophase ? " • Steam" : ""}
                         {achievement.isHidden ? " • Oculta" : ""}
                         {achievement.isOnline ? " • Online" : ""}
                         {achievement.isSecret ? " • Secreta" : ""}
@@ -995,7 +1111,7 @@ export default function NewGameAchievementsEditor({
                           {!achievement.isOnline && suggestsOnline(achievement) && <span title="A descrição sugere uma conquista online. Confirme no botão Online." className="rounded-full border border-dashed border-sky-400/30 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200/70">Parece online?</span>}
                           {achievement.isMissable && <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-amber-200">⚠ Perdível</span>}
                           {achievement.isSecret && <span className="rounded-full border border-fuchsia-400/30 bg-fuchsia-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-fuchsia-200">Secreta</span>}
-                          {achievement.isExophase && <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-violet-200">Exophase</span>}
+                          {achievement.isExophase && <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-violet-200">Steam</span>}
                         </div>
                       </div>
 
@@ -1016,7 +1132,7 @@ export default function NewGameAchievementsEditor({
                         <button type="button" title="Exige jogo online. Na versão não oficial, fica fora do total e da Maestria." onClick={() => updateAchievement(achievement.id, { isOnline: !achievement.isOnline })} className="rounded-xl border border-sky-400/25 bg-sky-500/[0.06] px-3 py-2 text-xs font-black text-sky-200">{achievement.isOnline ? "✓ Online" : "Online"}</button>
                         <button type="button" title="Secreta: no modo sem spoiler, o nome não aparece no alerta." onClick={() => updateAchievement(achievement.id, { isSecret: !achievement.isSecret })} className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.06] px-3 py-2 text-xs font-black text-fuchsia-200">{achievement.isSecret ? "✓ Secreta" : "Secreta"}</button>
                         <button type="button" title="Perdível: some se você avançar sem fazê-la. Aparece no aviso “faça antes de avançar”." onClick={() => updateAchievement(achievement.id, { isMissable: !achievement.isMissable })} className="rounded-xl border border-amber-400/25 bg-amber-500/[0.06] px-3 py-2 text-xs font-black text-amber-200">{achievement.isMissable ? "✓ Perdível" : "Perdível"}</button>
-                        <button type="button" onClick={() => void toggleExophase(achievement.id)} className="rounded-xl border border-violet-400/25 bg-violet-500/[0.06] px-3 py-2 text-xs font-black text-violet-200">{achievement.isExophase ? "✓ Exophase" : "Exophase"}</button>
+                        <button type="button" onClick={() => void toggleExophase(achievement.id)} className="rounded-xl border border-violet-400/25 bg-violet-500/[0.06] px-3 py-2 text-xs font-black text-violet-200">{achievement.isExophase ? "✓ Steam" : "Steam"}</button>
                         <button type="button" onClick={() => void removeAchievement(achievement.id)} className="rounded-xl border border-red-500/25 bg-red-500/[0.06] px-3 py-2 text-xs font-black text-red-200">Remover</button>
                       </div>
                     </div>
