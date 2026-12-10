@@ -56,3 +56,10 @@ test("junta com o site: acha pelo nome interno, pelo nome ou pela descrição us
   assert.equal(b.isSecret, true);
   assert.equal(result.achievements.length, 4);
 });
+
+test("sobras da lista antiga (\"- DLC\") ficam marcadas para apagar; as criadas à mão não", async () => {
+  const { looksLikeOldList } = await import("../../lib/achievements/steamSync.ts");
+  assert.equal(looksLikeOldList("Capture uma Criatura Que Produz uma Bela Melodia. - DLC Iceborne"), true);
+  assert.equal(looksLikeOldList("Caçada Suprema"), false);
+  assert.equal(looksLikeOldList("Evolua uma Arma da Árvore de Rathalos Até Seu Estágio Máximo."), false);
+});
