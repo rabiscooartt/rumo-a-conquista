@@ -1044,6 +1044,9 @@ export default function NewGameAchievementsEditor({
                     </div>
                     <div className="min-w-0">
                       <p className="truncate text-sm font-black text-white">{formatAchievementTitle(achievement.title)}</p>
+                      {achievement.description.trim() && (
+                        <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-white/45">{achievement.description}</p>
+                      )}
                       <p className="mt-1 flex flex-wrap items-center gap-1 text-[8px] font-black uppercase tracking-[0.14em] text-white/25">
                         <TrophyIcon rank={achievement.difficulty} className="inline-block h-4 w-4 align-middle" />
                         {achievement.isExophase ? " • Steam" : ""}
