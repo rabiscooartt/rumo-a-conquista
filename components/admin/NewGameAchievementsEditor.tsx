@@ -611,10 +611,21 @@ export default function NewGameAchievementsEditor({
       if (payload.appId) setSteamAppId(String(payload.appId));
       if (!response.ok) throw new Error(payload.error || "Não foi possível ler a Steam.");
       const list = (payload.achievements ?? []) as SteamAchievement[];
-      const rejected = new Set<string>();
-      const result = planSteam(list, rejected);
-      setSteamDelete(new Set(result.notOnSteam.filter((item) => looksLikeOldList(item.title)).map((item) => item.id)));
-      setSteamPlan({ appId: String(payload.appId), name: String(payload.name ?? ""), list, rejected, result });
+      // As conquistas personalizadas nunca viram uma da Steam só por terem o texto parecido:
+      // os pares por semelhança ficam recusados (dá para aceitar um a um quando o painel abre).
+      const first = planSteam(list, new Set<string>());
+      const rejected = new Set(first.similar.map((pair) => pair.pairKey));
+      const result = rejected.size ? planSteam(list, rejected) : first;
+      const toDelete = new Set(result.notOnSteam.filter((item) => looksLikeOldList(item.title)).map((item) => item.id));
+      const plan = { appId: String(payload.appId), name: String(payload.name ?? ""), list, rejected, result };
+      // Nada para conferir (sem pares só parecidos e nada para apagar): já salva.
+      if (toDelete.size === 0) {
+        await applySteam(plan, toDelete);
+        return;
+      }
+      setSteamDelete(toDelete);
+      setSteamPlan(plan);
+      setSteamNotice("Quase lá: confira os itens abaixo e clique em Aplicar e salvar.");
     } catch (error) {
       setSteamNotice(error instanceof Error ? error.message : "Não foi possível ler a Steam.");
     } finally {
@@ -651,12 +662,12 @@ export default function NewGameAchievementsEditor({
       }), rejected);
   }
 
-  async function applySteam() {
-    if (!steamPlan) return;
-    const removing = steamPlan.result.notOnSteam.filter((item) => steamDelete.has(item.id));
+  async function applySteam(plan = steamPlan, toDelete = steamDelete) {
+    if (!plan) return;
+    const removing = plan.result.notOnSteam.filter((item) => toDelete.has(item.id));
     if (removing.length && !window.confirm(`Apagar ${removing.length} ${removing.length === 1 ? "conquista que não está" : "conquistas que não estão"} na Steam? Isso não pode ser desfeito.`)) return;
     const drop = new Set(removing.map((item) => item.id));
-    const next = steamPlan.result.achievements
+    const next = plan.result.achievements
       .filter((item) => !drop.has(item.id))
       .map((item) => ({ ...item, trophy: rankToTrophy(item.difficulty) }));
     setAchievements(next);
@@ -666,7 +677,7 @@ export default function NewGameAchievementsEditor({
       setSteamNotice("Não foi possível salvar. Tente de novo.");
       return;
     }
-    setSteamNotice(`Sincronizado com a Steam: ${steamPlan.result.updated} atualizadas, ${steamPlan.result.added} novas${removing.length ? `, ${removing.length} apagadas` : ""}.`);
+    setSteamNotice(`Sincronizado com a Steam (${plan.name}): ${plan.result.updated} atualizadas, ${plan.result.added} novas${removing.length ? `, ${removing.length} apagadas` : ""}.`);
     setSteamPlan(null);
   }
 
@@ -742,7 +753,7 @@ export default function NewGameAchievementsEditor({
           <button type="button" onClick={() => { if (guideOpen && guideMode === "missable") { closeGuide(); return; } closeGuide(); setGuideMode("missable"); setGuideOpen(true); }} className="rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-2.5 text-xs font-black text-amber-200">
             {guideOpen && guideMode === "missable" ? "Fechar lista de perdíveis" : "Colar perdíveis"}
           </button>
-          <button type="button" onClick={() => { setSteamOpen((value) => !value); setSteamPlan(null); setSteamNotice(""); }} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-4 py-2.5 text-xs font-black text-sky-200">
+          <button type="button" onClick={() => { if (steamOpen) { setSteamOpen(false); setSteamPlan(null); setSteamNotice(""); return; } setSteamOpen(true); void searchSteam(); }} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-4 py-2.5 text-xs font-black text-sky-200">
             {steamOpen ? "Fechar Steam" : "⟳ Sincronizar Steam"}
           </button>
           <button type="button" onClick={copyNames} className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-2.5 text-xs font-black text-violet-200">
@@ -836,11 +847,11 @@ export default function NewGameAchievementsEditor({
         <div className="mt-3 rounded-2xl border border-sky-400/25 bg-black/30 p-4">
           <p className="text-sm font-black text-white">Sincronizar com a Steam</p>
           <p className="mt-1 text-[10px] leading-relaxed text-white/40">
-            Puxa todas as conquistas deste jogo na Steam: nome e descrição em português, ícone, secretas e o rank pela raridade. As que já existem são atualizadas e mantêm status, data, imagem e marcações; as que faltam entram bloqueadas. Nada é salvo antes de você confirmar.
+            Ao clicar no botão, o site já puxa e salva todas as conquistas deste jogo na Steam: nome e descrição em português, ícone, secretas e o rank pela raridade. As que já existem são atualizadas e mantêm status, data, imagem e marcações; as que faltam entram bloqueadas. Só pede confirmação quando há algo para conferir (nomes só parecidos ou conquistas para apagar).
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <input value={steamAppId} onChange={(event) => { setSteamAppId(event.target.value.replace(/\D/g, "")); setSteamPlan(null); }} placeholder="ID da Steam (opcional)" inputMode="numeric" className="w-44 rounded-xl border border-white/10 bg-black/40 px-3 py-2.5 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-sky-400/40" />
-            <button type="button" disabled={steamBusy} onClick={() => void searchSteam()} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-4 py-2.5 text-xs font-black text-sky-100 disabled:opacity-40">{steamBusy ? "Buscando na Steam..." : "Buscar na Steam"}</button>
+            <button type="button" disabled={steamBusy} onClick={() => void searchSteam()} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-4 py-2.5 text-xs font-black text-sky-100 disabled:opacity-40">{steamBusy ? "Sincronizando com a Steam..." : "Sincronizar de novo"}</button>
           </div>
           {steamNotice && <p className="mt-3 text-xs font-bold text-sky-100/80">{steamNotice}</p>}
           {steamPlan && (
@@ -849,7 +860,7 @@ export default function NewGameAchievementsEditor({
               <p>{steamPlan.result.updated} já existem e serão atualizadas · {steamPlan.result.added} novas entram bloqueadas.</p>
               {(steamPlan.result.similar.length > 0 || steamPlan.rejected.size > 0) && (
                 <details className="rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2">
-                  <summary className="cursor-pointer font-bold text-sky-200/80">{steamPlan.result.similar.length} achadas pelo texto parecido — confira e desmarque as erradas</summary>
+                  <summary className="cursor-pointer font-bold text-sky-200/80">{steamPlan.result.similar.length + steamPlan.rejected.size} com texto parecido — marcada = vira a da Steam; desmarcada = ficam separadas</summary>
                   <div className="mt-2 space-y-1.5">
                     {[...steamPlan.result.similar.map((pair) => ({ ...pair, on: true })), ...[...steamPlan.rejected].map((pairKey) => ({ pairKey, before: achievements.find((item) => item.id === pairKey.split("|")[0])?.title ?? "", after: steamPlan.list.find((item) => item.apiName === pairKey.split("|")[1])?.name ?? "", description: "", on: false }))].map((pair) => (
                       <label key={pair.pairKey} className="flex cursor-pointer items-start gap-3 text-[11px]">
