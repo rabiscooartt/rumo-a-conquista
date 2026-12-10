@@ -22,10 +22,21 @@ async function appDetails(appId: string) {
 
 /** Jogo da Steam pelo nome. DLC (ex.: Iceborne) leva ao jogo base, que é onde ficam as conquistas. */
 async function findApp(title: string) {
-  const search = await readJson<{ items?: Array<{ id: number; name: string; type?: string }> }>(
-    `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(title)}&cc=BR&l=portuguese`
-  );
-  const first = search.items?.find((item) => item.type === "app" || !item.type);
+  // A busca da loja não acha nada com pontuação ("Monster Hunter: World - Iceborne"): tenta o nome
+  // limpo e, se não achar, só a parte antes do " - " e antes do ":".
+  const tidy = (value: string) => value.replace(/[™®©:]/g, " ").replace(/\s+[-–—]\s+/g, " ").replace(/\s+/g, " ").trim();
+  const terms = [...new Set([tidy(title), tidy(title.split(/\s+[-–—]\s+/)[0]), tidy(title.split(":")[0])].filter(Boolean))];
+  let first: { id: number; name: string; type?: string } | undefined;
+  for (const term of terms) {
+    const search = await readJson<{ items?: Array<{ id: number; name: string; type?: string }> }>(
+      `https://store.steampowered.com/api/storesearch/?term=${encodeURIComponent(term)}&cc=BR&l=portuguese`
+    );
+    const apps = (search.items ?? []).filter((item) => item.type === "app" || !item.type);
+    // Nome igual vale mais que o primeiro da lista ("The Division" x "The Division 2").
+    const plain = (value: string) => value.toLowerCase().normalize("NFD").replace(/[^a-z0-9]+/g, "");
+    first = apps.find((item) => plain(item.name) === plain(term)) ?? apps[0];
+    if (first) break;
+  }
   if (!first) return null;
   const details = await appDetails(String(first.id));
   if (details?.type === "dlc" && details.fullgame?.appid) {
