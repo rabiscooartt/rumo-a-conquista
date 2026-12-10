@@ -93,7 +93,13 @@ export type SyncableAchievement = {
   officialImage?: string;
   isSecret: boolean;
   isExophase: boolean;
+  isCustom?: boolean;
 };
+
+/** Sobra de lista antiga do Exophase (ex.: "... - DLC Iceborne"): candidata a apagar após sincronizar. */
+export function looksLikeOldList(title: string) {
+  return /\s[-–—]\s*DLC\b/i.test(title);
+}
 
 export type SteamSyncResult<T> = {
   achievements: T[];
@@ -144,6 +150,8 @@ export function mergeSteamAchievements<T extends SyncableAchievement>(
       officialImage: entry.icon || match.officialImage,
       isSecret: entry.hidden || match.isSecret,
       isExophase: true,
+      // Veio da Steam: deixa de ser "criada por você".
+      isCustom: false,
     });
   };
 

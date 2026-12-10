@@ -16,7 +16,7 @@ function todayInSaoPaulo() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 import { findSimilarAchievements, type SimilarAchievement } from "@/lib/achievements/similarity";
-import { mergeSteamAchievements, type SteamAchievement, type SteamRank, type SteamSyncResult } from "@/lib/achievements/steamSync";
+import { looksLikeOldList, mergeSteamAchievements, type SteamAchievement, type SteamRank, type SteamSyncResult } from "@/lib/achievements/steamSync";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
 type AchievementStatus = "locked" | "progress" | "completed";
@@ -252,6 +252,8 @@ export default function NewGameAchievementsEditor({
   const [steamAppId, setSteamAppId] = useState("");
   const [steamNotice, setSteamNotice] = useState("");
   const [steamPlan, setSteamPlan] = useState<{ appId: string; name: string; list: SteamAchievement[]; rejected: Set<string>; result: SteamSyncResult<EditableAchievement> } | null>(null);
+  // Conquistas fora da Steam marcadas para apagar (sobras da lista antiga do Exophase).
+  const [steamDelete, setSteamDelete] = useState<Set<string>>(new Set());
   const [doneDate, setDoneDate] = useState(todayInSaoPaulo);
   // Anotar conquista: avisa se já existe uma parecida e, se não, sugere título, descrição e rank.
   const [noteOpen, setNoteOpen] = useState(false);
@@ -443,14 +445,6 @@ export default function NewGameAchievementsEditor({
     if (!ok) setAchievements(achievements);
   }
 
-  async function toggleExophase(id: string) {
-    const next = achievements.map((item) =>
-      item.id === id ? { ...item, isExophase: !item.isExophase } : item
-    );
-    setAchievements(next);
-    await saveAchievements(next);
-  }
-
   async function toggleVersion() {
     const next: AchievementVersion = isPirate ? "official" : "unofficial";
     setSaving(true);
@@ -618,7 +612,9 @@ export default function NewGameAchievementsEditor({
       if (!response.ok) throw new Error(payload.error || "Não foi possível ler a Steam.");
       const list = (payload.achievements ?? []) as SteamAchievement[];
       const rejected = new Set<string>();
-      setSteamPlan({ appId: String(payload.appId), name: String(payload.name ?? ""), list, rejected, result: planSteam(list, rejected) });
+      const result = planSteam(list, rejected);
+      setSteamDelete(new Set(result.notOnSteam.filter((item) => looksLikeOldList(item.title)).map((item) => item.id)));
+      setSteamPlan({ appId: String(payload.appId), name: String(payload.name ?? ""), list, rejected, result });
     } catch (error) {
       setSteamNotice(error instanceof Error ? error.message : "Não foi possível ler a Steam.");
     } finally {
@@ -657,7 +653,12 @@ export default function NewGameAchievementsEditor({
 
   async function applySteam() {
     if (!steamPlan) return;
-    const next = steamPlan.result.achievements.map((item) => ({ ...item, trophy: rankToTrophy(item.difficulty) }));
+    const removing = steamPlan.result.notOnSteam.filter((item) => steamDelete.has(item.id));
+    if (removing.length && !window.confirm(`Apagar ${removing.length} ${removing.length === 1 ? "conquista que não está" : "conquistas que não estão"} na Steam? Isso não pode ser desfeito.`)) return;
+    const drop = new Set(removing.map((item) => item.id));
+    const next = steamPlan.result.achievements
+      .filter((item) => !drop.has(item.id))
+      .map((item) => ({ ...item, trophy: rankToTrophy(item.difficulty) }));
     setAchievements(next);
     const ok = await saveAchievements(next);
     if (!ok) {
@@ -665,7 +666,7 @@ export default function NewGameAchievementsEditor({
       setSteamNotice("Não foi possível salvar. Tente de novo.");
       return;
     }
-    setSteamNotice(`Sincronizado com a Steam: ${steamPlan.result.updated} atualizadas, ${steamPlan.result.added} novas.`);
+    setSteamNotice(`Sincronizado com a Steam: ${steamPlan.result.updated} atualizadas, ${steamPlan.result.added} novas${removing.length ? `, ${removing.length} apagadas` : ""}.`);
     setSteamPlan(null);
   }
 
@@ -861,10 +862,16 @@ export default function NewGameAchievementsEditor({
               )}
               {steamPlan.result.notOnSteam.length > 0 && (
                 <details className="rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2">
-                  <summary className="cursor-pointer font-bold text-amber-200/80">{steamPlan.result.notOnSteam.length} do site não estão na Steam (ficam como estão)</summary>
-                  <ul className="mt-2 space-y-1 text-[11px] text-white/45">
-                    {steamPlan.result.notOnSteam.map((item) => <li key={item.id}>• {formatAchievementTitle(item.title)}</li>)}
-                  </ul>
+                  <summary className="cursor-pointer font-bold text-amber-200/80">{steamPlan.result.notOnSteam.length} do site não estão na Steam — {steamDelete.size} marcadas para apagar</summary>
+                  <p className="mt-2 text-[10px] text-white/35">As criadas por você ficam. Marque só as sobras da lista antiga (Exophase); as com “- DLC” já vêm marcadas.</p>
+                  <div className="mt-2 space-y-1">
+                    {steamPlan.result.notOnSteam.map((item) => (
+                      <label key={item.id} className="flex cursor-pointer items-start gap-3 text-[11px] text-white/55">
+                        <input type="checkbox" className="mt-0.5 accent-red-400" checked={steamDelete.has(item.id)} onChange={() => setSteamDelete((current) => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })} />
+                        <span>{steamDelete.has(item.id) ? <span className="font-black text-red-200">apagar · </span> : null}{formatAchievementTitle(item.title)}</span>
+                      </label>
+                    ))}
+                  </div>
                 </details>
               )}
               <p className="text-[10px] text-white/35">Se o jogo não for este, informe o ID da Steam (o número no endereço da loja) e busque de novo.</p>
@@ -1132,7 +1139,6 @@ export default function NewGameAchievementsEditor({
                         <button type="button" title="Exige jogo online. Na versão não oficial, fica fora do total e da Maestria." onClick={() => updateAchievement(achievement.id, { isOnline: !achievement.isOnline })} className="rounded-xl border border-sky-400/25 bg-sky-500/[0.06] px-3 py-2 text-xs font-black text-sky-200">{achievement.isOnline ? "✓ Online" : "Online"}</button>
                         <button type="button" title="Secreta: no modo sem spoiler, o nome não aparece no alerta." onClick={() => updateAchievement(achievement.id, { isSecret: !achievement.isSecret })} className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.06] px-3 py-2 text-xs font-black text-fuchsia-200">{achievement.isSecret ? "✓ Secreta" : "Secreta"}</button>
                         <button type="button" title="Perdível: some se você avançar sem fazê-la. Aparece no aviso “faça antes de avançar”." onClick={() => updateAchievement(achievement.id, { isMissable: !achievement.isMissable })} className="rounded-xl border border-amber-400/25 bg-amber-500/[0.06] px-3 py-2 text-xs font-black text-amber-200">{achievement.isMissable ? "✓ Perdível" : "Perdível"}</button>
-                        <button type="button" onClick={() => void toggleExophase(achievement.id)} className="rounded-xl border border-violet-400/25 bg-violet-500/[0.06] px-3 py-2 text-xs font-black text-violet-200">{achievement.isExophase ? "✓ Steam" : "Steam"}</button>
                         <button type="button" onClick={() => void removeAchievement(achievement.id)} className="rounded-xl border border-red-500/25 bg-red-500/[0.06] px-3 py-2 text-xs font-black text-red-200">Remover</button>
                       </div>
                     </div>
