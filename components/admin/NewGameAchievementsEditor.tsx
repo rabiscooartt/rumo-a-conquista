@@ -702,11 +702,13 @@ export default function NewGameAchievementsEditor({
 
   // Sem IA paga: o site monta o prompt, você cola no ChatGPT e cola a resposta de volta.
   async function copyProbablePrompt() {
+    // Vai a lista inteira (menos as online): a IA vê a campanha toda. As já concluídas aparecem
+    // só para conferência e nunca são alteradas.
     const list: PromptAchievement[] = achievements
-      .filter((item) => item.status !== "completed" && !item.isOnline)
+      .filter((item) => !item.isOnline)
       .map((item) => ({ id: item.id, title: formatAchievementTitle(item.title), description: item.description }));
     if (list.length === 0) {
-      setProbNotice("Não há conquistas bloqueadas para analisar.");
+      setProbNotice("Este jogo não tem conquistas para analisar.");
       return;
     }
     const prompt = buildProbablePrompt(game.title, probBase, probDlc, probDlcName, list, game.platform ?? "");
@@ -743,14 +745,18 @@ export default function NewGameAchievementsEditor({
     }
     setProbItems(items);
     // Só a confiança MUITO ALTA entra na estimativa; alta e incerta ficam visíveis, desmarcadas.
-    const sure = items.filter((item) => item.confidence === "muito_alta");
+    const doneIds = new Set(achievements.filter((item) => item.status === "completed").map((item) => item.id));
+    const sure = items.filter((item) => item.confidence === "muito_alta" && !doneIds.has(item.id));
+    const alreadyDone = items.filter((item) => doneIds.has(item.id)).length;
     setProbChecked(new Set(sure.map((item) => item.id)));
-    const others = items.length - sure.length;
+    const others = items.length - sure.length - alreadyDone;
     setProbNotice(
       sure.length
-        ? `${sure.length} com confiança MUITO ALTA marcadas, com EP e data estimados.${others ? ` ${others} de confiança alta/incerta ficam desmarcadas (só marque se lembrar que fez).` : ""} Confira e confirme.`
-        : others
-          ? `Nenhuma com confiança MUITO ALTA. ${others} de confiança alta/incerta ficam desmarcadas.`
+        ? `${sure.length} com confiança MUITO ALTA marcadas, com EP e data estimados.${others ? ` ${others} de confiança alta/incerta ficam desmarcadas (só marque se lembrar que fez).` : ""}${alreadyDone ? ` ${alreadyDone} já estavam concluídas e não mudam.` : ""} Confira e confirme.`
+        : alreadyDone && !others
+          ? `As ${alreadyDone} apontadas já estão concluídas: nada a marcar.`
+          : others
+          ? `Nenhuma nova com confiança MUITO ALTA. ${others} de confiança alta/incerta ficam desmarcadas.${alreadyDone ? ` ${alreadyDone} já estavam concluídas.` : ""}`
           : "O ChatGPT não apontou conquistas da história."
     );
   }
@@ -991,16 +997,17 @@ export default function NewGameAchievementsEditor({
                 {[...probItems].sort((a, b) => (CONFIDENCE_ORDER[a.confidence] - CONFIDENCE_ORDER[b.confidence]) || (a.campaign === b.campaign ? a.progress - b.progress : a.campaign === "base" ? -1 : 1)).map((item) => {
                   const achievement = achievements.find((entry) => entry.id === item.id);
                   const live = probableEstimate(item);
+                  const done = achievement?.status === "completed";
                   return (
                     <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2">
-                      <input type="checkbox" className="mt-0.5 accent-fuchsia-400" checked={probChecked.has(item.id)} onChange={() => setProbChecked((current) => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })} />
+                      <input type="checkbox" className="mt-0.5 accent-fuchsia-400" disabled={done} checked={!done && probChecked.has(item.id)} onChange={() => setProbChecked((current) => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-xs font-black text-white">{formatAchievementTitle(achievement?.title ?? item.id)}</span>
                         <span className="block text-[10px] text-white/45">
                           <span className={item.confidence === "muito_alta" ? "font-black text-emerald-300/80" : item.confidence === "alta" ? "font-black text-amber-300/80" : "font-black text-white/35"}>
                             {CONFIDENCE_LABEL[item.confidence]}
                           </span>
-                          {item.campaign === "dlc" ? " · DLC" : " · Jogo base"} · {item.reason}
+                          {item.campaign === "dlc" ? " · DLC" : " · Jogo base"}{done ? " · já concluída" : ""} · {item.reason}
                         </span>
                         {item.evidence && <span className="block text-[10px] italic text-white/30">{item.evidence}</span>}
                       </span>
