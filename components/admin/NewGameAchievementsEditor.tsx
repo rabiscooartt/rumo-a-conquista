@@ -16,6 +16,7 @@ function todayInSaoPaulo() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 import { findSimilarAchievements, type SimilarAchievement } from "@/lib/achievements/similarity";
+import { defaultRanges, estimateLive, type EpisodeLive, type EpisodeRange, type ProbableCampaign, type ProbableItem } from "@/lib/achievements/probable";
 import { looksLikeOldList, mergeSteamAchievements, type SteamAchievement, type SteamRank, type SteamSyncResult } from "@/lib/achievements/steamSync";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
@@ -252,6 +253,18 @@ export default function NewGameAchievementsEditor({
   const [steamAppId, setSteamAppId] = useState("");
   const [steamNotice, setSteamNotice] = useState("");
   const [steamPlan, setSteamPlan] = useState<{ appId: string; name: string; list: SteamAchievement[]; rejected: Set<string>; result: SteamSyncResult<EditableAchievement> } | null>(null);
+  // Prováveis por zerar: a IA aponta as da história; o destaque some ao fechar; só salva ao confirmar.
+  const [probOpen, setProbOpen] = useState(false);
+  const [probBusy, setProbBusy] = useState(false);
+  const [probBase, setProbBase] = useState(true);
+  const [probDlc, setProbDlc] = useState(false);
+  const [probDlcName, setProbDlcName] = useState("");
+  const [probNotice, setProbNotice] = useState("");
+  const [probItems, setProbItems] = useState<ProbableItem[] | null>(null);
+  const [probLives, setProbLives] = useState<EpisodeLive[]>([]);
+  const [probRanges, setProbRanges] = useState<Record<ProbableCampaign, EpisodeRange | null>>({ base: null, dlc: null });
+  const [probChecked, setProbChecked] = useState<Set<string>>(new Set());
+  const [probFallbackDate, setProbFallbackDate] = useState(todayInSaoPaulo);
   // Conquistas fora da Steam marcadas para apagar (sobras da lista antiga do Exophase).
   const [steamDelete, setSteamDelete] = useState<Set<string>>(new Set());
   const [doneDate, setDoneDate] = useState(todayInSaoPaulo);
@@ -681,6 +694,68 @@ export default function NewGameAchievementsEditor({
     setSteamPlan(null);
   }
 
+  async function calculateProbable() {
+    setProbBusy(true);
+    setProbNotice("");
+    setProbItems(null);
+    try {
+      const response = await fetch("/api/admin/achievement-probable", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          gameTitle: game.title,
+          base: probBase,
+          dlc: probDlc,
+          dlcName: probDlcName,
+          achievements: achievements.filter((item) => item.status !== "completed" && !item.isOnline).map((item) => ({ id: item.id, title: item.title, description: item.description })),
+        }),
+      });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Não foi possível calcular.");
+      const items = (payload.items ?? []) as ProbableItem[];
+      const lives = (payload.lives ?? []) as EpisodeLive[];
+      setProbLives(lives);
+      setProbRanges(defaultRanges(lives, probBase, probDlc));
+      setProbItems(items);
+      setProbChecked(new Set(items.map((item) => item.id)));
+      setProbNotice(items.length ? `${items.length} prováveis. Confira, ajuste a faixa de EPs se precisar e confirme.` : "A IA não achou conquistas que saem só pela história.");
+    } catch (error) {
+      setProbNotice(error instanceof Error ? error.message : "Não foi possível calcular.");
+    } finally {
+      setProbBusy(false);
+    }
+  }
+
+  function closeProbable() {
+    setProbOpen(false);
+    setProbItems(null);
+    setProbChecked(new Set());
+    setProbNotice("");
+  }
+
+  function probableEstimate(item: ProbableItem) {
+    return estimateLive(item.progress, probRanges[item.campaign], probLives);
+  }
+
+  async function confirmProbable() {
+    if (!probItems) return;
+    const chosen = probItems.filter((item) => probChecked.has(item.id));
+    if (chosen.length === 0) return;
+    const dates = new Map(chosen.map((item) => [item.id, probableEstimate(item)?.date ?? probFallbackDate]));
+    const next = achievements.map((item) =>
+      dates.has(item.id) && item.status !== "completed" ? { ...item, status: "completed" as AchievementStatus, earnedDate: dates.get(item.id) } : item
+    );
+    setAchievements(next);
+    const ok = await saveAchievements(next);
+    if (!ok) {
+      setAchievements(achievements);
+      setProbNotice("Não foi possível salvar. Tente de novo.");
+      return;
+    }
+    closeProbable();
+    setFilter("completed");
+  }
+
   function useAutomaticImage(id: string, title: string) {
     const image = `/images/games/${game.slug}/achievements/${slugify(title || "conquista")}.png`;
     updateAchievement(id, { image });
@@ -755,6 +830,9 @@ export default function NewGameAchievementsEditor({
           </button>
           <button type="button" onClick={() => { if (steamOpen) { setSteamOpen(false); setSteamPlan(null); setSteamNotice(""); return; } setSteamOpen(true); void searchSteam(); }} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-4 py-2.5 text-xs font-black text-sky-200">
             {steamOpen ? "Fechar Steam" : "⟳ Sincronizar Steam"}
+          </button>
+          <button type="button" onClick={() => (probOpen ? closeProbable() : setProbOpen(true))} className={probOpen ? "rounded-xl border border-fuchsia-400/50 bg-fuchsia-500/20 px-4 py-2.5 text-xs font-black text-fuchsia-100" : "rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-4 py-2.5 text-xs font-black text-fuchsia-200"}>
+            {probOpen ? "Fechar prováveis" : "🔮 Prováveis por zerar"}
           </button>
           <button type="button" onClick={copyNames} className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-2.5 text-xs font-black text-violet-200">
             Copiar nomes
@@ -839,6 +917,58 @@ export default function NewGameAchievementsEditor({
           )}
           {noteNotice && (
             <p className="mt-3 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-white/60">{noteNotice}</p>
+          )}
+        </div>
+      )}
+
+      {probOpen && (
+        <div className="mt-3 rounded-2xl border border-fuchsia-400/25 bg-black/30 p-4">
+          <p className="text-sm font-black text-white">Conquistas prováveis por ter zerado</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-white/40">
+            A IA aponta as conquistas que saem só seguindo a história e em que ponto da campanha saem. Pelo ponto, o site estima o EP e a data pelas suas lives. Nada é salvo antes de você confirmar; fechar o painel tira o destaque.
+          </p>
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-bold text-white/70">
+            <label className="flex items-center gap-2"><input type="checkbox" className="accent-fuchsia-400" checked={probBase} onChange={(event) => { setProbBase(event.target.checked); setProbItems(null); }} /> Zerei o jogo base</label>
+            <label className="flex items-center gap-2"><input type="checkbox" className="accent-fuchsia-400" checked={probDlc} onChange={(event) => { setProbDlc(event.target.checked); setProbItems(null); }} /> Zerei a DLC</label>
+            {probDlc && <input value={probDlcName} onChange={(event) => setProbDlcName(event.target.value)} placeholder="Nome da DLC (ex.: Iceborne)" className="w-56 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-fuchsia-400/40" />}
+            <button type="button" disabled={probBusy || (!probBase && !probDlc)} onClick={() => void calculateProbable()} className="rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-4 py-2 text-xs font-black text-fuchsia-100 disabled:opacity-40">{probBusy ? "Calculando..." : probItems ? "Calcular de novo" : "Calcular"}</button>
+          </div>
+          {probNotice && <p className="mt-3 text-xs font-bold text-fuchsia-100/80">{probNotice}</p>}
+          {probItems && probItems.length > 0 && (
+            <div className="mt-4 space-y-3">
+              <div className="flex flex-wrap items-center gap-3 text-[10px] font-black uppercase tracking-[0.12em] text-white/40">
+                {(["base", "dlc"] as const).filter((campaign) => probRanges[campaign]).map((campaign) => (
+                  <span key={campaign} className="flex items-center gap-1.5">
+                    {campaign === "base" ? "Jogo base" : "DLC"}: EP
+                    <input type="number" value={probRanges[campaign]!.start} onChange={(event) => setProbRanges((current) => ({ ...current, [campaign]: { ...current[campaign]!, start: Number(event.target.value) } }))} className="w-16 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs normal-case tracking-normal text-white outline-none" />
+                    a
+                    <input type="number" value={probRanges[campaign]!.end} onChange={(event) => setProbRanges((current) => ({ ...current, [campaign]: { ...current[campaign]!, end: Number(event.target.value) } }))} className="w-16 rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs normal-case tracking-normal text-white outline-none" />
+                  </span>
+                ))}
+                <span className="flex items-center gap-1.5">Sem live: <input type="date" value={probFallbackDate} max={todayInSaoPaulo()} onChange={(event) => setProbFallbackDate(event.target.value)} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs normal-case tracking-normal text-white outline-none" /></span>
+              </div>
+              <div className="space-y-1.5">
+                {[...probItems].sort((a, b) => (a.campaign === b.campaign ? a.progress - b.progress : a.campaign === "base" ? -1 : 1)).map((item) => {
+                  const achievement = achievements.find((entry) => entry.id === item.id);
+                  const live = probableEstimate(item);
+                  return (
+                    <label key={item.id} className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/[0.07] bg-black/20 px-3 py-2">
+                      <input type="checkbox" className="mt-0.5 accent-fuchsia-400" checked={probChecked.has(item.id)} onChange={() => setProbChecked((current) => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-xs font-black text-white">{formatAchievementTitle(achievement?.title ?? item.id)}</span>
+                        <span className="block text-[10px] text-white/45">{item.reason}</span>
+                      </span>
+                      <span className="shrink-0 text-right text-[10px] font-black text-fuchsia-100/80">
+                        {live ? <>≈ EP {live.number}<br />{live.date.split("-").reverse().join("/")}</> : <>sem live<br />{probFallbackDate.split("-").reverse().join("/")}</>}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+              <button type="button" disabled={saving || probChecked.size === 0} onClick={() => void confirmProbable()} className="rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/15 px-4 py-2.5 text-xs font-black text-fuchsia-100 disabled:opacity-40">
+                {saving ? "Salvando..." : `Marcar ${probChecked.size} como concluídas e salvar`}
+              </button>
+            </div>
           )}
         </div>
       )}
@@ -1049,6 +1179,7 @@ export default function NewGameAchievementsEditor({
                       )}
                       <p className="mt-1 flex flex-wrap items-center gap-1 text-[8px] font-black uppercase tracking-[0.14em] text-white/25">
                         <TrophyIcon rank={achievement.difficulty} className="inline-block h-4 w-4 align-middle" />
+                        {probOpen && probItems?.some((item) => item.id === achievement.id) ? " • 🔮 Provável" : ""}
                         {achievement.isExophase ? " • Steam" : ""}
                         {achievement.isHidden ? " • Oculta" : ""}
                         {achievement.isOnline ? " • Online" : ""}
