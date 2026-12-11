@@ -5,13 +5,27 @@
 
 export type ProbableCampaign = "base" | "dlc";
 
+/** muito_alta = consequência praticamente inevitável da campanha (a única que entra na estimativa);
+ *  alta = ligada à progressão, mas dá para terminar sem ela; incerta = sem evidência suficiente. */
+export type ProbableConfidence = "muito_alta" | "alta" | "incerta";
+
 export type ProbableItem = {
   id: string;
   campaign: ProbableCampaign;
-  /** Ponto da campanha em que a conquista sai: 0 = início, 1 = final. */
+  /** Ponto da progressão narrativa em que a conquista sai: 0 = início, 1 = final da campanha. */
   progress: number;
   reason: string;
+  confidence: ProbableConfidence;
+  /** Evidência que sustenta a inclusão (missão/chefe obrigatório e a fonte). */
+  evidence: string;
 };
+
+function readConfidence(value: unknown): ProbableConfidence {
+  const text = String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[\s-]+/g, "_");
+  if (text === "muito_alta" || text === "very_high" || text === "muitoalta") return "muito_alta";
+  if (text === "alta" || text === "high") return "alta";
+  return "incerta";
+}
 
 export type EpisodeLive = { number: number; date: string; url: string };
 
@@ -63,6 +77,8 @@ export function cleanProbableItems(raw: unknown, knownIds: Set<string>, campaign
       campaign,
       progress: Number.isFinite(progress) ? Math.min(1, Math.max(0, progress)) : 0.5,
       reason: String(record.reason ?? "").trim().slice(0, 200),
+      confidence: readConfidence(record.confidence),
+      evidence: String(record.evidence ?? "").trim().slice(0, 300),
     });
   }
   return items;
@@ -71,23 +87,43 @@ export function cleanProbableItems(raw: unknown, knownIds: Set<string>, campaign
 export type PromptAchievement = { id: string; title: string; description: string };
 
 /**
- * Prompt para colar no ChatGPT (site, de graça): cada conquista vai numerada; a resposta pede
- * um bloco JSON com o número, a campanha, o ponto da campanha e o motivo.
+ * Prompt para colar no ChatGPT (site, de graça). Em vez de pedir "as que parecem da história", ele
+ * obriga a investigar a campanha primeiro (missões, chefes e ranks obrigatórios, na ordem) e só
+ * depois julgar cada conquista com as 5 perguntas, com nível de confiança e evidência. Só a
+ * confiança MUITO ALTA entra na estimativa; o JSON vem num bloco ```json no fim.
  */
-export function buildProbablePrompt(gameTitle: string, base: boolean, dlc: boolean, dlcName: string, achievements: PromptAchievement[]): string {
-  const zerou = [base ? "a campanha principal do jogo base" : null, dlc ? `a campanha da DLC${dlcName.trim() ? ` (${dlcName.trim()})` : ""}` : null]
-    .filter(Boolean)
-    .join(" e ");
+export function buildProbablePrompt(gameTitle: string, base: boolean, dlc: boolean, dlcName: string, achievements: PromptAchievement[], version = ""): string {
+  const dlcLabel = dlcName.trim() ? `da DLC "${dlcName.trim()}"` : "da DLC";
+  const zerou = [base ? "a campanha principal do jogo base" : null, dlc ? `a campanha ${dlcLabel}` : null].filter(Boolean).join(" e ");
+  const campanhas = base && dlc ? '"base" ou "dlc"' : `somente "${base ? "base" : "dlc"}"`;
   const lista = achievements
     .map((item, index) => `${index + 1}. ${item.title}${item.description.trim() ? ` — ${item.description.trim()}` : ""}`)
     .join("\n");
   return [
-    `Eu terminei ${zerou} de ${gameTitle}.`,
-    "Abaixo está a lista numerada das conquistas do jogo. Diga quais eu quase certamente já tenho só por ter terminado essa campanha: marcos obrigatórios da história (capítulos, chefes obrigatórios, ranks que a história exige) e coisas que o jogo obriga a fazer no caminho.",
-    "NÃO inclua: colecionáveis, farm, contagens altas, coroas, pesquisa completa, missões opcionais, arena, desafios, 100%, pós-jogo ou 'todas as conquistas'. Na dúvida, deixe de fora.",
-    `Para cada uma, diga: "n" = o número da lista; "campanha" = "base" ou "dlc"${base && dlc ? "" : ` (só use "${base ? "base" : "dlc"}")`}; "ponto" = em que ponto da campanha ela sai, de 0 (início) a 1 (final); "motivo" = uma frase curta.`,
-    "Responda SOMENTE com um bloco JSON neste formato, sem texto antes ou depois:",
-    '{"itens":[{"n":1,"campanha":"base","ponto":0.1,"motivo":"chefe obrigatório do começo"}]}',
+    `Eu terminei ${zerou} de ${gameTitle}${version.trim() ? ` (versão: ${version.trim()})` : ""}. Quero saber quais conquistas da lista abaixo eu desbloqueei, com segurança, só por ter terminado essa história.`,
+    "",
+    "PASSO 1 — INVESTIGUE A CAMPANHA (use a busca na web se puder)",
+    "Antes de olhar as conquistas, monte a progressão OBRIGATÓRIA da campanha desta versão do jogo, do início ao confronto final: capítulos e missões obrigatórias em ordem, chefes que precisam ser derrotados, ranks/níveis que a história exige, eventos narrativos indispensáveis e os requisitos para chegar ao final. Não presuma que outras versões do jogo têm a mesma progressão.",
+    "Fontes, nesta ordem: informação oficial; guias detalhados de progressão; wikis especializadas; guias de conquistas (Steam, PowerPyx, TrueAchievements). Cruze pelo menos duas quando puder. Não invente requisitos.",
+    ...(base && dlc ? ["Separe as duas campanhas: a do jogo base só tem marcos da história original; a da DLC só tem marcos da expansão. Não misture."] : [`Considere só ${base ? "o jogo base" : "a DLC"}: conquistas da outra campanha ficam de fora.`]),
+    "",
+    "PASSO 2 — JULGUE CADA CONQUISTA, UMA A UMA",
+    "Para cada conquista, responda: (1) alguma exigência obrigatória da campanha a desbloqueia? (2) o jogador necessariamente faz essa ação na história? (3) ela sai naturalmente durante a progressão? (4) dá, de forma razoável, para terminar a campanha sem ela? (5) depende de atividade opcional, sorte, multiplayer ou condição extra?",
+    "Não decida só pelo nome ou pela descrição: decida pela progressão real que você montou no passo 1.",
+    "Fora (não liste): colecionáveis, exploração opcional, farm e contagens, coroas, pesquisa completa, missões opcionais, desafios e arenas, multiplayer, sorte, pós-jogo (o que só abre depois dos créditos finais), 100% e \"todas as conquistas\". Atividade comum NÃO é atividade obrigatória.",
+    "Mas não deixe de fora o que é obrigatório: se a história exige derrotar 5 chefes e há uma conquista para cada um, liste as 5. Percorra a campanha inteira.",
+    "",
+    "PASSO 3 — CONFIANÇA",
+    '"muito_alta": consequência praticamente inevitável de terminar a campanha (missão/chefe/rank obrigatório).',
+    '"alta": ligada à progressão, mas existe um jeito razoável de terminar sem ela.',
+    '"incerta": não há evidência suficiente. Na dúvida, use "incerta" — ou deixe de fora.',
+    "",
+    "RESPOSTA",
+    "Primeiro, escreva em poucas linhas a progressão obrigatória que você encontrou. Depois, termine com UM bloco ```json neste formato (só as conquistas ligadas à campanha, de qualquer confiança):",
+    "```json",
+    '{"itens":[{"n":1,"campanha":"base","ponto":0.25,"confianca":"muito_alta","motivo":"chefe obrigatório do capítulo 2","evidencia":"missão principal X exige derrotá-lo (wiki Y)"}]}',
+    "```",
+    `"n" = número da lista; "campanha" = ${campanhas}; "ponto" = ponto da PROGRESSÃO NARRATIVA em que ela sai, de 0 (início) a 1 (final da campanha) — não é a porcentagem de jogadores; "motivo" = frase curta; "evidencia" = o que comprova (missão ou chefe obrigatório e a fonte).`,
     "",
     "Conquistas:",
     lista,
@@ -95,19 +131,27 @@ export function buildProbablePrompt(gameTitle: string, base: boolean, dlc: boole
 }
 
 /**
- * Lê a resposta colada do ChatGPT: acha o JSON (com ou sem ```), troca o número da lista pelo id
+ * Lê a resposta colada do ChatGPT: acha o JSON, troca o número da lista pelo id
  * da conquista e limpa (ids conhecidos, campanha pedida, ponto entre 0 e 1, sem repetidos).
  */
 export function parseProbableAnswer(text: string, achievements: PromptAchievement[], campaigns: Set<ProbableCampaign>): ProbableItem[] | null {
-  const start = text.indexOf("{");
-  const end = text.lastIndexOf("}");
-  if (start < 0 || end <= start) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.slice(start, end + 1));
-  } catch {
-    return null;
+  // A resposta traz a progressão em texto antes do JSON: vale o último bloco ```json; sem ele, do
+  // primeiro "{" ao último "}".
+  const fenced = [...text.matchAll(/```(?:json)?\s*([\s\S]*?)```/gi)].map((match) => match[1]).filter((block) => block.includes("{"));
+  const candidates = [...fenced.reverse(), text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1)];
+  let parsed: unknown = null;
+  for (const candidate of candidates) {
+    const start = candidate.indexOf("{");
+    const end = candidate.lastIndexOf("}");
+    if (start < 0 || end <= start) continue;
+    try {
+      parsed = JSON.parse(candidate.slice(start, end + 1));
+      break;
+    } catch {
+      parsed = null;
+    }
   }
+  if (!parsed) return null;
   const record = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
   const list = Array.isArray(record.itens) ? record.itens : Array.isArray(record.items) ? record.items : null;
   if (!list) return null;
@@ -119,6 +163,8 @@ export function parseProbableAnswer(text: string, achievements: PromptAchievemen
       campaign: item.campanha ?? item.campaign,
       progress: item.ponto ?? item.progress,
       reason: item.motivo ?? item.reason,
+      confidence: item.confianca ?? item.confiança ?? item.confidence,
+      evidence: item.evidencia ?? item.evidência ?? item.evidence,
     };
   });
   return cleanProbableItems({ items }, new Set(achievements.map((item) => item.id)), campaigns);

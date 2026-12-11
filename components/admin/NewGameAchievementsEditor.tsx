@@ -187,6 +187,9 @@ function toSavePayload(achievements: EditableAchievement[]): FlexibleAchievement
   });
 }
 
+const CONFIDENCE_ORDER = { muito_alta: 0, alta: 1, incerta: 2 } as const;
+const CONFIDENCE_LABEL = { muito_alta: "Confiança muito alta", alta: "Confiança alta", incerta: "Incerta" } as const;
+
 function AchievementImage({
   achievement,
 }: {
@@ -706,7 +709,7 @@ export default function NewGameAchievementsEditor({
       setProbNotice("Não há conquistas bloqueadas para analisar.");
       return;
     }
-    const prompt = buildProbablePrompt(game.title, probBase, probDlc, probDlcName, list);
+    const prompt = buildProbablePrompt(game.title, probBase, probDlc, probDlcName, list, game.platform ?? "");
     setProbList(list);
     setProbItems(null);
     setProbAnswer("");
@@ -739,8 +742,17 @@ export default function NewGameAchievementsEditor({
       return;
     }
     setProbItems(items);
-    setProbChecked(new Set(items.map((item) => item.id)));
-    setProbNotice(items.length ? `${items.length} prováveis marcadas, com EP e data estimados. Confira, desmarque o que não fez e confirme.` : "O ChatGPT não apontou conquistas da história.");
+    // Só a confiança MUITO ALTA entra na estimativa; alta e incerta ficam visíveis, desmarcadas.
+    const sure = items.filter((item) => item.confidence === "muito_alta");
+    setProbChecked(new Set(sure.map((item) => item.id)));
+    const others = items.length - sure.length;
+    setProbNotice(
+      sure.length
+        ? `${sure.length} com confiança MUITO ALTA marcadas, com EP e data estimados.${others ? ` ${others} de confiança alta/incerta ficam desmarcadas (só marque se lembrar que fez).` : ""} Confira e confirme.`
+        : others
+          ? `Nenhuma com confiança MUITO ALTA. ${others} de confiança alta/incerta ficam desmarcadas.`
+          : "O ChatGPT não apontou conquistas da história."
+    );
   }
 
   function closeProbable() {
@@ -976,7 +988,7 @@ export default function NewGameAchievementsEditor({
                 <span className="flex items-center gap-1.5">Sem live: <input type="date" value={probFallbackDate} max={todayInSaoPaulo()} onChange={(event) => setProbFallbackDate(event.target.value)} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1 text-xs normal-case tracking-normal text-white outline-none" /></span>
               </div>
               <div className="space-y-1.5">
-                {[...probItems].sort((a, b) => (a.campaign === b.campaign ? a.progress - b.progress : a.campaign === "base" ? -1 : 1)).map((item) => {
+                {[...probItems].sort((a, b) => (CONFIDENCE_ORDER[a.confidence] - CONFIDENCE_ORDER[b.confidence]) || (a.campaign === b.campaign ? a.progress - b.progress : a.campaign === "base" ? -1 : 1)).map((item) => {
                   const achievement = achievements.find((entry) => entry.id === item.id);
                   const live = probableEstimate(item);
                   return (
@@ -984,7 +996,13 @@ export default function NewGameAchievementsEditor({
                       <input type="checkbox" className="mt-0.5 accent-fuchsia-400" checked={probChecked.has(item.id)} onChange={() => setProbChecked((current) => { const next = new Set(current); if (next.has(item.id)) next.delete(item.id); else next.add(item.id); return next; })} />
                       <span className="min-w-0 flex-1">
                         <span className="block text-xs font-black text-white">{formatAchievementTitle(achievement?.title ?? item.id)}</span>
-                        <span className="block text-[10px] text-white/45">{item.reason}</span>
+                        <span className="block text-[10px] text-white/45">
+                          <span className={item.confidence === "muito_alta" ? "font-black text-emerald-300/80" : item.confidence === "alta" ? "font-black text-amber-300/80" : "font-black text-white/35"}>
+                            {CONFIDENCE_LABEL[item.confidence]}
+                          </span>
+                          {item.campaign === "dlc" ? " · DLC" : " · Jogo base"} · {item.reason}
+                        </span>
+                        {item.evidence && <span className="block text-[10px] italic text-white/30">{item.evidence}</span>}
                       </span>
                       <span className="shrink-0 text-right text-[10px] font-black text-fuchsia-100/80">
                         {live ? <>≈ EP {live.number}<br />{live.date.split("-").reverse().join("/")}</> : <>sem live<br />{probFallbackDate.split("-").reverse().join("/")}</>}
@@ -1207,7 +1225,7 @@ export default function NewGameAchievementsEditor({
                       )}
                       <p className="mt-1 flex flex-wrap items-center gap-1 text-[8px] font-black uppercase tracking-[0.14em] text-white/25">
                         <TrophyIcon rank={achievement.difficulty} className="inline-block h-4 w-4 align-middle" />
-                        {probOpen && probItems?.some((item) => item.id === achievement.id) ? " • 🔮 Provável" : ""}
+                        {probOpen && probItems?.some((item) => item.id === achievement.id && item.confidence === "muito_alta") ? " • 🔮 Provável" : ""}
                         {achievement.isExophase ? " • Steam" : ""}
                         {achievement.isHidden ? " • Oculta" : ""}
                         {achievement.isOnline ? " • Online" : ""}

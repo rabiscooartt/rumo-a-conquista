@@ -41,7 +41,10 @@ test("prompt para o ChatGPT: lista numerada e o formato da resposta", async () =
     { id: "a", title: "Começo", description: "Conclua o prólogo." },
     { id: "b", title: "Fim", description: "" },
   ]);
-  assert.match(prompt, /campanha principal do jogo base e a campanha da DLC \(Expansão\) de Jogo X/);
+  assert.match(prompt, /campanha principal do jogo base e a campanha da DLC "Expansão" de Jogo X/);
+  assert.match(prompt, /PASSO 1 — INVESTIGUE A CAMPANHA/);
+  assert.match(prompt, /"confianca":"muito_alta"/);
+  assert.match(prompt, /não é a porcentagem de jogadores/);
   assert.match(prompt, /1\. Começo — Conclua o prólogo\.\n2\. Fim$/);
 });
 
@@ -51,4 +54,29 @@ test("resposta colada: acha o JSON no meio do texto e troca o número pelo id", 
   const text = 'Claro! Aqui está:\n```json\n{"itens":[{"n":3,"campanha":"base","ponto":0.9,"motivo":"final"},{"n":1,"campanha":"dlc","ponto":0.2,"motivo":"dlc"},{"n":9,"campanha":"base","ponto":0.1,"motivo":"fora da lista"}]}\n```';
   assert.deepEqual(parseProbableAnswer(text, list, new Set(["base"] as const))?.map((item) => [item.id, item.progress]), [["c", 0.9]]);
   assert.equal(parseProbableAnswer("sem json aqui", list, new Set(["base"] as const)), null);
+});
+
+test("resposta com a progressão em texto antes: vale o bloco json; confiança e evidência lidas", async () => {
+  const { parseProbableAnswer } = await import("../../lib/achievements/probable.ts");
+  const list = ["a", "b", "c", "d"].map((id) => ({ id, title: id.toUpperCase(), description: "" }));
+  const text = [
+    "Progressão: prólogo {tutorial} → capítulo 1 → chefe final.",
+    "```json",
+    '{"itens":[{"n":1,"campanha":"base","ponto":0.1,"confianca":"muito_alta","motivo":"capítulo 1","evidencia":"missão principal"},',
+    '{"n":2,"campanha":"base","ponto":0.5,"confianca":"Alta","motivo":"comum","evidencia":"não exigida"},',
+    '{"n":3,"campanha":"base","ponto":0.6,"confianca":"talvez","motivo":"?","evidencia":""},',
+    '{"n":4,"campanha":"dlc","ponto":1,"confianca":"MUITO ALTA","motivo":"final da DLC","evidencia":"última missão"}]}',
+    "```",
+  ].join("\n");
+  const items = parseProbableAnswer(text, list, new Set(["base", "dlc"] as const)) ?? [];
+  assert.deepEqual(items.map((item) => [item.id, item.campaign, item.confidence]), [["a", "base", "muito_alta"], ["b", "base", "alta"], ["c", "base", "incerta"], ["d", "dlc", "muito_alta"]]);
+  assert.equal(items[0].evidence, "missão principal");
+  // Jogo com DLC narrativa, mas só a DLC zerada: nada do jogo base entra.
+  assert.deepEqual(parseProbableAnswer(text, list, new Set(["dlc"] as const))?.map((item) => item.id), ["d"]);
+});
+
+test("resposta no formato antigo, sem confiança: entra como incerta (não marcada)", async () => {
+  const { parseProbableAnswer } = await import("../../lib/achievements/probable.ts");
+  const items = parseProbableAnswer('{"itens":[{"n":1,"campanha":"base","ponto":0.2,"motivo":"x"}]}', [{ id: "a", title: "A", description: "" }], new Set(["base"] as const));
+  assert.equal(items?.[0].confidence, "incerta");
 });
