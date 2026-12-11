@@ -45,6 +45,8 @@ test("prompt para o ChatGPT: lista numerada e o formato da resposta", async () =
   assert.match(prompt, /PASSO 1 — INVESTIGUE A CAMPANHA/);
   assert.match(prompt, /"confianca":"muito_alta"/);
   assert.match(prompt, /não é a porcentagem de jogadores/);
+  assert.match(prompt, /guia\/roadmap de troféus/);
+  assert.match(prompt, /PARECEM de coleção/);
   assert.match(prompt, /1\. Começo — Conclua o prólogo\.\n2\. Fim$/);
 });
 
