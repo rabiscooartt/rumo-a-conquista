@@ -67,3 +67,59 @@ export function cleanProbableItems(raw: unknown, knownIds: Set<string>, campaign
   }
   return items;
 }
+
+export type PromptAchievement = { id: string; title: string; description: string };
+
+/**
+ * Prompt para colar no ChatGPT (site, de graça): cada conquista vai numerada; a resposta pede
+ * um bloco JSON com o número, a campanha, o ponto da campanha e o motivo.
+ */
+export function buildProbablePrompt(gameTitle: string, base: boolean, dlc: boolean, dlcName: string, achievements: PromptAchievement[]): string {
+  const zerou = [base ? "a campanha principal do jogo base" : null, dlc ? `a campanha da DLC${dlcName.trim() ? ` (${dlcName.trim()})` : ""}` : null]
+    .filter(Boolean)
+    .join(" e ");
+  const lista = achievements
+    .map((item, index) => `${index + 1}. ${item.title}${item.description.trim() ? ` — ${item.description.trim()}` : ""}`)
+    .join("\n");
+  return [
+    `Eu terminei ${zerou} de ${gameTitle}.`,
+    "Abaixo está a lista numerada das conquistas do jogo. Diga quais eu quase certamente já tenho só por ter terminado essa campanha: marcos obrigatórios da história (capítulos, chefes obrigatórios, ranks que a história exige) e coisas que o jogo obriga a fazer no caminho.",
+    "NÃO inclua: colecionáveis, farm, contagens altas, coroas, pesquisa completa, missões opcionais, arena, desafios, 100%, pós-jogo ou 'todas as conquistas'. Na dúvida, deixe de fora.",
+    `Para cada uma, diga: "n" = o número da lista; "campanha" = "base" ou "dlc"${base && dlc ? "" : ` (só use "${base ? "base" : "dlc"}")`}; "ponto" = em que ponto da campanha ela sai, de 0 (início) a 1 (final); "motivo" = uma frase curta.`,
+    "Responda SOMENTE com um bloco JSON neste formato, sem texto antes ou depois:",
+    '{"itens":[{"n":1,"campanha":"base","ponto":0.1,"motivo":"chefe obrigatório do começo"}]}',
+    "",
+    "Conquistas:",
+    lista,
+  ].join("\n");
+}
+
+/**
+ * Lê a resposta colada do ChatGPT: acha o JSON (com ou sem ```), troca o número da lista pelo id
+ * da conquista e limpa (ids conhecidos, campanha pedida, ponto entre 0 e 1, sem repetidos).
+ */
+export function parseProbableAnswer(text: string, achievements: PromptAchievement[], campaigns: Set<ProbableCampaign>): ProbableItem[] | null {
+  const start = text.indexOf("{");
+  const end = text.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    return null;
+  }
+  const record = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : {};
+  const list = Array.isArray(record.itens) ? record.itens : Array.isArray(record.items) ? record.items : null;
+  if (!list) return null;
+  const items = list.map((entry) => {
+    const item = entry && typeof entry === "object" ? (entry as Record<string, unknown>) : {};
+    const index = Number(item.n ?? item.numero ?? item.id) - 1;
+    return {
+      id: Number.isInteger(index) && achievements[index] ? achievements[index].id : "",
+      campaign: item.campanha ?? item.campaign,
+      progress: item.ponto ?? item.progress,
+      reason: item.motivo ?? item.reason,
+    };
+  });
+  return cleanProbableItems({ items }, new Set(achievements.map((item) => item.id)), campaigns);
+}

@@ -16,7 +16,7 @@ function todayInSaoPaulo() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
 }
 import { findSimilarAchievements, type SimilarAchievement } from "@/lib/achievements/similarity";
-import { defaultRanges, estimateLive, type EpisodeLive, type EpisodeRange, type ProbableCampaign, type ProbableItem } from "@/lib/achievements/probable";
+import { buildProbablePrompt, defaultRanges, estimateLive, parseProbableAnswer, type PromptAchievement, type EpisodeLive, type EpisodeRange, type ProbableCampaign, type ProbableItem } from "@/lib/achievements/probable";
 import { looksLikeOldList, mergeSteamAchievements, type SteamAchievement, type SteamRank, type SteamSyncResult } from "@/lib/achievements/steamSync";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
@@ -265,6 +265,9 @@ export default function NewGameAchievementsEditor({
   const [probRanges, setProbRanges] = useState<Record<ProbableCampaign, EpisodeRange | null>>({ base: null, dlc: null });
   const [probChecked, setProbChecked] = useState<Set<string>>(new Set());
   const [probFallbackDate, setProbFallbackDate] = useState(todayInSaoPaulo);
+  // Lista numerada mandada no prompt: a resposta do ChatGPT volta com esses números.
+  const [probList, setProbList] = useState<PromptAchievement[] | null>(null);
+  const [probAnswer, setProbAnswer] = useState("");
   // Conquistas fora da Steam marcadas para apagar (sobras da lista antiga do Exophase).
   const [steamDelete, setSteamDelete] = useState<Set<string>>(new Set());
   const [doneDate, setDoneDate] = useState(todayInSaoPaulo);
@@ -694,41 +697,57 @@ export default function NewGameAchievementsEditor({
     setSteamPlan(null);
   }
 
-  async function calculateProbable() {
-    setProbBusy(true);
-    setProbNotice("");
+  // Sem IA paga: o site monta o prompt, você cola no ChatGPT e cola a resposta de volta.
+  async function copyProbablePrompt() {
+    const list: PromptAchievement[] = achievements
+      .filter((item) => item.status !== "completed" && !item.isOnline)
+      .map((item) => ({ id: item.id, title: formatAchievementTitle(item.title), description: item.description }));
+    if (list.length === 0) {
+      setProbNotice("Não há conquistas bloqueadas para analisar.");
+      return;
+    }
+    const prompt = buildProbablePrompt(game.title, probBase, probDlc, probDlcName, list);
+    setProbList(list);
     setProbItems(null);
+    setProbAnswer("");
     try {
-      const response = await fetch("/api/admin/achievement-probable", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          gameTitle: game.title,
-          base: probBase,
-          dlc: probDlc,
-          dlcName: probDlcName,
-          achievements: achievements.filter((item) => item.status !== "completed" && !item.isOnline).map((item) => ({ id: item.id, title: item.title, description: item.description })),
-        }),
-      });
+      await navigator.clipboard.writeText(prompt);
+      setProbNotice(`Prompt copiado (${list.length} conquistas). Cole no ChatGPT e depois cole a resposta dele aqui embaixo.`);
+    } catch {
+      setProbNotice("Não consegui copiar sozinho: selecione o texto abaixo e copie.");
+    }
+    setProbBusy(true);
+    try {
+      const response = await fetch(`/api/admin/achievement-probable?title=${encodeURIComponent(game.title)}`, { cache: "no-store" });
       const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || "Não foi possível calcular.");
-      const items = (payload.items ?? []) as ProbableItem[];
       const lives = (payload.lives ?? []) as EpisodeLive[];
       setProbLives(lives);
       setProbRanges(defaultRanges(lives, probBase, probDlc));
-      setProbItems(items);
-      setProbChecked(new Set(items.map((item) => item.id)));
-      setProbNotice(items.length ? `${items.length} prováveis. Confira, ajuste a faixa de EPs se precisar e confirme.` : "A IA não achou conquistas que saem só pela história.");
-    } catch (error) {
-      setProbNotice(error instanceof Error ? error.message : "Não foi possível calcular.");
     } finally {
       setProbBusy(false);
     }
   }
 
+  function readProbableAnswer(text: string) {
+    setProbAnswer(text);
+    if (!probList || !text.trim()) return;
+    const campaigns = new Set<ProbableCampaign>([...(probBase ? ["base" as const] : []), ...(probDlc ? ["dlc" as const] : [])]);
+    const items = parseProbableAnswer(text, probList, campaigns);
+    if (!items) {
+      setProbItems(null);
+      setProbNotice("Não achei a lista na resposta. Cole a resposta inteira do ChatGPT (o bloco com {\"itens\": ...}).");
+      return;
+    }
+    setProbItems(items);
+    setProbChecked(new Set(items.map((item) => item.id)));
+    setProbNotice(items.length ? `${items.length} prováveis marcadas, com EP e data estimados. Confira, desmarque o que não fez e confirme.` : "O ChatGPT não apontou conquistas da história.");
+  }
+
   function closeProbable() {
     setProbOpen(false);
     setProbItems(null);
+    setProbList(null);
+    setProbAnswer("");
     setProbChecked(new Set());
     setProbNotice("");
   }
@@ -925,15 +944,24 @@ export default function NewGameAchievementsEditor({
         <div className="mt-3 rounded-2xl border border-fuchsia-400/25 bg-black/30 p-4">
           <p className="text-sm font-black text-white">Conquistas prováveis por ter zerado</p>
           <p className="mt-1 text-[10px] leading-relaxed text-white/40">
-            A IA aponta as conquistas que saem só seguindo a história e em que ponto da campanha saem. Pelo ponto, o site estima o EP e a data pelas suas lives. Nada é salvo antes de você confirmar; fechar o painel tira o destaque.
+            1) Marque o que zerou e copie o prompt. 2) Cole no ChatGPT (o site, de graça). 3) Cole a resposta dele aqui: as prováveis já vêm marcadas, com o EP e a data estimados pelas suas lives. Nada é salvo antes de você confirmar; fechar o painel tira o destaque.
           </p>
           <div className="mt-3 flex flex-wrap items-center gap-3 text-xs font-bold text-white/70">
-            <label className="flex items-center gap-2"><input type="checkbox" className="accent-fuchsia-400" checked={probBase} onChange={(event) => { setProbBase(event.target.checked); setProbItems(null); }} /> Zerei o jogo base</label>
-            <label className="flex items-center gap-2"><input type="checkbox" className="accent-fuchsia-400" checked={probDlc} onChange={(event) => { setProbDlc(event.target.checked); setProbItems(null); }} /> Zerei a DLC</label>
+            <label className="flex items-center gap-2"><input type="checkbox" className="accent-fuchsia-400" checked={probBase} onChange={(event) => { setProbBase(event.target.checked); setProbItems(null); setProbList(null); }} /> Zerei o jogo base</label>
+            <label className="flex items-center gap-2"><input type="checkbox" className="accent-fuchsia-400" checked={probDlc} onChange={(event) => { setProbDlc(event.target.checked); setProbItems(null); setProbList(null); }} /> Zerei a DLC</label>
             {probDlc && <input value={probDlcName} onChange={(event) => setProbDlcName(event.target.value)} placeholder="Nome da DLC (ex.: Iceborne)" className="w-56 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-fuchsia-400/40" />}
-            <button type="button" disabled={probBusy || (!probBase && !probDlc)} onClick={() => void calculateProbable()} className="rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-4 py-2 text-xs font-black text-fuchsia-100 disabled:opacity-40">{probBusy ? "Calculando..." : probItems ? "Calcular de novo" : "Calcular"}</button>
+            <button type="button" disabled={!probBase && !probDlc} onClick={() => void copyProbablePrompt()} className="rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-4 py-2 text-xs font-black text-fuchsia-100 disabled:opacity-40">{probList ? "📋 Copiar prompt de novo" : "📋 Copiar prompt"}</button>
           </div>
           {probNotice && <p className="mt-3 text-xs font-bold text-fuchsia-100/80">{probNotice}</p>}
+          {probList && (
+            <textarea
+              value={probAnswer}
+              onChange={(event) => readProbableAnswer(event.target.value)}
+              placeholder={probBusy ? "Buscando suas lives..." : "Cole aqui a resposta do ChatGPT"}
+              rows={4}
+              className="mt-3 w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 font-mono text-[11px] text-white outline-none placeholder:font-sans placeholder:text-white/25 focus:border-fuchsia-400/40"
+            />
+          )}
           {probItems && probItems.length > 0 && (
             <div className="mt-4 space-y-3">
               <div className="flex flex-wrap items-center gap-3 text-[10px] font-black uppercase tracking-[0.12em] text-white/40">

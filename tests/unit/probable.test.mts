@@ -34,3 +34,21 @@ test("resposta da IA: só ids conhecidos, campanhas pedidas, ponto entre 0 e 1, 
   );
   assert.deepEqual(items.map((item) => [item.id, item.progress]), [["a", 1], ["c", 0]]);
 });
+
+test("prompt para o ChatGPT: lista numerada e o formato da resposta", async () => {
+  const { buildProbablePrompt } = await import("../../lib/achievements/probable.ts");
+  const prompt = buildProbablePrompt("Jogo X", true, true, "Expansão", [
+    { id: "a", title: "Começo", description: "Conclua o prólogo." },
+    { id: "b", title: "Fim", description: "" },
+  ]);
+  assert.match(prompt, /campanha principal do jogo base e a campanha da DLC \(Expansão\) de Jogo X/);
+  assert.match(prompt, /1\. Começo — Conclua o prólogo\.\n2\. Fim$/);
+});
+
+test("resposta colada: acha o JSON no meio do texto e troca o número pelo id", async () => {
+  const { parseProbableAnswer } = await import("../../lib/achievements/probable.ts");
+  const list = [{ id: "a", title: "A", description: "" }, { id: "b", title: "B", description: "" }, { id: "c", title: "C", description: "" }];
+  const text = 'Claro! Aqui está:\n```json\n{"itens":[{"n":3,"campanha":"base","ponto":0.9,"motivo":"final"},{"n":1,"campanha":"dlc","ponto":0.2,"motivo":"dlc"},{"n":9,"campanha":"base","ponto":0.1,"motivo":"fora da lista"}]}\n```';
+  assert.deepEqual(parseProbableAnswer(text, list, new Set(["base"] as const))?.map((item) => [item.id, item.progress]), [["c", 0.9]]);
+  assert.equal(parseProbableAnswer("sem json aqui", list, new Set(["base"] as const)), null);
+});
