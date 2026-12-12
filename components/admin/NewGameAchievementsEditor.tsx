@@ -413,23 +413,6 @@ export default function NewGameAchievementsEditor({
     void saveAchievements(next);
   }
 
-  function copyNames() {
-    const names = achievements
-      .map((achievement) => achievement.title.trim())
-      .filter(Boolean)
-      .join("\n");
-
-    if (!names) {
-      alert("Nenhuma conquista cadastrada.");
-      return;
-    }
-
-    navigator.clipboard
-      .writeText(names)
-      .then(() => alert(`${achievements.length} nomes copiados.`))
-      .catch(() => window.prompt("Copie os nomes:", names));
-  }
-
   async function removeAchievement(id: string) {
     const target = achievements.find((item) => item.id === id);
     if (!target) return;
@@ -847,9 +830,6 @@ export default function NewGameAchievementsEditor({
           </button>
           <button type="button" onClick={() => (probOpen ? closeProbable() : setProbOpen(true))} className={probOpen ? "rounded-xl border border-fuchsia-400/50 bg-fuchsia-500/20 px-4 py-2.5 text-xs font-black text-fuchsia-100" : "rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-4 py-2.5 text-xs font-black text-fuchsia-200"}>
             {probOpen ? "Fechar prováveis" : "🔮 Prováveis por zerar"}
-          </button>
-          <button type="button" onClick={copyNames} className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-2.5 text-xs font-black text-violet-200">
-            Copiar nomes
           </button>
         </div>
         )}
