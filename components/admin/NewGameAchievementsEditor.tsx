@@ -385,7 +385,7 @@ export default function NewGameAchievementsEditor({
   }
 
   function importAchievements() {
-    const input = window.prompt("Cole a lista de conquistas, uma por linha:");
+    const input = window.prompt("Jogo fora da Steam: cole os nomes das conquistas, um por linha (entram bloqueadas, como Bronze; depois ajuste descrição e rank):");
     if (!input?.trim()) return;
 
     const imported = input
@@ -833,8 +833,8 @@ export default function NewGameAchievementsEditor({
           <button type="button" onClick={() => (noteOpen ? closeNote() : setNoteOpen(true))} className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-black text-emerald-200">
             {noteOpen ? "Fechar" : "+ Adicionar conquista"}
           </button>
-          <button type="button" onClick={importAchievements} className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2.5 text-xs font-black text-cyan-200">
-            Importar lista
+          <button type="button" onClick={importAchievements} title="Para jogos fora da Steam (PS1, PS2, console): cole os nomes das conquistas, um por linha" className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2.5 text-xs font-black text-cyan-200">
+            📋 Lista manual (sem Steam)
           </button>
           <button type="button" onClick={() => { if (guideOpen && guideMode === "completed") { closeGuide(); return; } closeGuide(); setGuideMode("completed"); setDoneDate(todayInSaoPaulo()); setGuideOpen(true); }} className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-black text-emerald-200">
             {guideOpen && guideMode === "completed" ? "Fechar lista de concluídas" : "🏆 Colar concluídas"}
