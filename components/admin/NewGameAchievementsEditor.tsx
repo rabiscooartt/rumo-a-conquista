@@ -17,6 +17,7 @@ function todayInSaoPaulo() {
 }
 import { findSimilarAchievements, type SimilarAchievement } from "@/lib/achievements/similarity";
 import { buildProbablePrompt, defaultRanges, estimateLive, parseProbableAnswer, type PromptAchievement, type EpisodeLive, type EpisodeRange, type ProbableCampaign, type ProbableItem } from "@/lib/achievements/probable";
+import { artUploadFilename, buildArtParts, buildArtPrompt, nextArtPart, orderDownloadedFiles, type ArtPart } from "@/lib/achievements/artParts";
 import { looksLikeOldList, mergeSteamAchievements, type SteamAchievement, type SteamRank, type SteamSyncResult } from "@/lib/achievements/steamSync";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
@@ -280,6 +281,13 @@ export default function NewGameAchievementsEditor({
   const [noteCandidates, setNoteCandidates] = useState<SimilarAchievement<EditableAchievement>[] | null>(null);
   const [noteBusy, setNoteBusy] = useState(false);
   const [noteNotice, setNoteNotice] = useState("");
+  // Artes das conquistas: uma conversa do ChatGPT por parte, uma imagem por conquista.
+  const [artOpen, setArtOpen] = useState(false);
+  const [artStyle, setArtStyle] = useState("");
+  const [artCopied, setArtCopied] = useState<number | null>(null);
+  const [artUpload, setArtUpload] = useState<{ part: number; rows: { file: File; url: string; achievementId: string }[] } | null>(null);
+  const [artBusy, setArtBusy] = useState(false);
+  const [artNotice, setArtNotice] = useState("");
   const isPirate = version === "unofficial";
   const [minimized, setMinimized] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(initialAchievements.map((item) => [item.id, true]))
@@ -753,6 +761,87 @@ export default function NewGameAchievementsEditor({
     setFilter("completed");
   }
 
+  const artParts = useMemo(
+    () => buildArtParts(achievements.map((item) => ({ id: item.id, title: formatAchievementTitle(item.title), description: item.description, hasArt: Boolean(item.image.trim()) }))),
+    [achievements]
+  );
+  const artNext = nextArtPart(artParts);
+  const artStyleKey = `rac:art-style:${game.slug}`;
+
+  function openArt() {
+    try { setArtStyle(window.localStorage.getItem(artStyleKey) ?? ""); } catch { /* sem armazenamento local */ }
+    setArtNotice("");
+    setArtOpen(true);
+  }
+
+  function closeArtUpload() {
+    artUpload?.rows.forEach((row) => URL.revokeObjectURL(row.url));
+    setArtUpload(null);
+  }
+
+  function changeArtStyle(value: string) {
+    setArtStyle(value);
+    try { window.localStorage.setItem(artStyleKey, value); } catch { /* sem armazenamento local */ }
+  }
+
+  async function copyArtPart(part: ArtPart) {
+    const prompt = buildArtPrompt({ gameTitle: game.title, platform: game.platform ?? "", part, totalParts: artParts.length, styleSheet: artStyle });
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setArtCopied(part.index);
+      setArtNotice(`Parte ${part.index} copiada. Abra uma conversa NOVA no ChatGPT e cole (Ctrl+V).${artStyle.trim() ? "" : " Ele vai propor a ficha de estilo primeiro: cole a ficha aprovada no campo abaixo, para as próximas partes saírem iguais."}`);
+    } catch {
+      window.prompt("Copie o prompt:", prompt);
+    }
+  }
+
+  function pickArtFiles(part: ArtPart, list: FileList | null) {
+    const files = orderDownloadedFiles(Array.from(list ?? []).filter((file) => /\.(png|jpe?g|webp)$/i.test(file.name)));
+    if (!files.length) return;
+    closeArtUpload();
+    // Na ordem em que foram baixadas: a 1ª imagem vai para a 1ª conquista da parte, e assim por diante.
+    setArtUpload({ part: part.index, rows: files.map((file, i) => ({ file, url: URL.createObjectURL(file), achievementId: part.items[i]?.id ?? "" })) });
+    setArtNotice(files.length > part.items.length ? `Vieram ${files.length} imagens para ${part.items.length} conquistas: as que sobraram ficam sem conquista.` : "");
+  }
+
+  async function sendArtFiles() {
+    if (!artUpload) return;
+    const rows = artUpload.rows.filter((row) => row.achievementId);
+    const ids = rows.map((row) => row.achievementId);
+    if (!rows.length) { setArtNotice("Nenhuma imagem está ligada a uma conquista."); return; }
+    if (new Set(ids).size !== ids.length) { setArtNotice("Duas imagens estão na mesma conquista. Ajuste antes de salvar."); return; }
+    setArtBusy(true);
+    try {
+      const byId = new Map(achievements.map((item) => [item.id, item]));
+      const form = new FormData();
+      form.append("gameSlug", game.slug);
+      const titleByFile = new Map<string, string>();
+      for (const row of rows) {
+        const title = formatAchievementTitle(byId.get(row.achievementId)?.title ?? "");
+        const name = artUploadFilename(title, row.file.name);
+        titleByFile.set(name, row.achievementId);
+        form.append("files", new File([row.file], name, { type: row.file.type || "image/png" }));
+      }
+      const response = await fetch("/api/admin/achievement-art", { method: "POST", body: form });
+      const payload = await response.json().catch(() => ({}));
+      const saved = Array.isArray(payload?.saved) ? payload.saved as { filename: string; image: string }[] : [];
+      if (saved.length) {
+        const imageById = new Map(saved.map((item) => [titleByFile.get(item.filename) ?? "", item.image]));
+        setAchievements((current) => current.map((item) => (imageById.get(item.id) ? { ...item, image: imageById.get(item.id)! } : item)));
+      }
+      if (!response.ok) {
+        setArtNotice(payload?.error || "Não foi possível salvar as imagens.");
+        return;
+      }
+      closeArtUpload();
+      setArtNotice(`✓ ${saved.length} ${saved.length === 1 ? "imagem salva" : "imagens salvas"} na parte ${artUpload.part}.`);
+    } catch {
+      setArtNotice("Não foi possível salvar as imagens. Tente de novo.");
+    } finally {
+      setArtBusy(false);
+    }
+  }
+
   function useAutomaticImage(id: string, title: string) {
     const image = `/images/games/${game.slug}/achievements/${slugify(title || "conquista")}.png`;
     updateAchievement(id, { image });
@@ -830,6 +919,9 @@ export default function NewGameAchievementsEditor({
           </button>
           <button type="button" onClick={() => (probOpen ? closeProbable() : setProbOpen(true))} className={probOpen ? "rounded-xl border border-fuchsia-400/50 bg-fuchsia-500/20 px-4 py-2.5 text-xs font-black text-fuchsia-100" : "rounded-xl border border-fuchsia-400/30 bg-fuchsia-500/10 px-4 py-2.5 text-xs font-black text-fuchsia-200"}>
             {probOpen ? "Fechar prováveis" : "🔮 Prováveis por zerar"}
+          </button>
+          <button type="button" onClick={() => { if (artOpen) { closeArtUpload(); setArtOpen(false); return; } openArt(); }} className={artOpen ? "rounded-xl border border-orange-400/50 bg-orange-500/20 px-4 py-2.5 text-xs font-black text-orange-100" : "rounded-xl border border-orange-400/30 bg-orange-500/10 px-4 py-2.5 text-xs font-black text-orange-200"}>
+            {artOpen ? "Fechar artes" : "🎨 Criar artes das conquistas"}
           </button>
         </div>
         )}
@@ -909,6 +1001,70 @@ export default function NewGameAchievementsEditor({
           {noteNotice && (
             <p className="mt-3 rounded-lg border border-white/10 bg-black/20 px-3 py-2 text-[11px] text-white/60">{noteNotice}</p>
           )}
+        </div>
+      )}
+
+      {artOpen && (
+        <div className="mt-3 rounded-2xl border border-orange-400/25 bg-black/30 p-4">
+          <p className="text-sm font-black text-white">Artes das conquistas</p>
+          <p className="mt-1 text-[10px] leading-relaxed text-white/40">
+            Cada parte é uma conversa NOVA no ChatGPT, com uma imagem por conquista. 1) Copie a parte e cole no ChatGPT. 2) Mande &quot;próxima&quot; a cada imagem. 3) Baixe as imagens na ordem e envie aqui: o site liga cada uma à sua conquista e mostra antes de salvar. Conquista oculta também recebe a arte; ela aparece quando você habilitar.
+          </p>
+          <p className="mt-3 text-xs font-black text-orange-100">
+            {achievements.length === 0
+              ? "Nenhuma conquista cadastrada."
+              : `${artParts.reduce((sum, part) => sum + part.done, 0)} de ${achievements.length} com arte · ${artParts.length} ${artParts.length === 1 ? "parte" : "partes"}${artNext ? ` · próxima: parte ${artNext.index}` : " · tudo pronto ✓"}`}
+          </p>
+          <label className="mt-3 block">
+            <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/30">Ficha de estilo aprovada (vai junto em todas as partes)</span>
+            <textarea value={artStyle} onChange={(event) => changeArtStyle(event.target.value)} rows={artStyle.trim() ? 4 : 2} placeholder="Vazio na primeira vez: a parte 1 pede a ficha ao ChatGPT. Depois que você aprovar, cole a ficha aqui." className="mt-2 w-full resize-y rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold leading-relaxed text-white outline-none placeholder:text-white/20 focus:border-orange-400/40" />
+          </label>
+          <div className="mt-3 space-y-2">
+            {artParts.map((part) => {
+              const complete = part.done === part.items.length;
+              const isNext = artNext?.index === part.index;
+              const uploading = artUpload?.part === part.index;
+              return (
+                <div key={part.index} className={isNext ? "rounded-xl border border-orange-400/40 bg-orange-500/[0.06] p-3" : "rounded-xl border border-white/10 bg-black/20 p-3"}>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="min-w-0 flex-1 text-xs font-black text-white">
+                      Parte {part.index} <span className="font-bold text-white/40">· conquistas {part.start}–{part.start + part.items.length - 1}</span>
+                      <span className={complete ? "ml-2 text-emerald-300" : "ml-2 text-white/45"}>{complete ? "✓ feita" : `${part.done}/${part.items.length} com arte`}</span>
+                      {isNext && <span className="ml-2 text-orange-200">← próxima</span>}
+                    </p>
+                    <button type="button" onClick={() => void copyArtPart(part)} className="rounded-xl border border-orange-400/30 bg-orange-500/10 px-3 py-2 text-[11px] font-black text-orange-100">
+                      {artCopied === part.index ? "✓ Copiada" : "📋 Copiar parte"}
+                    </button>
+                    <label className="cursor-pointer rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[11px] font-black text-emerald-100">
+                      ⬆ Enviar imagens
+                      <input type="file" accept="image/png,image/jpeg,image/webp" multiple className="sr-only" onChange={(event) => { pickArtFiles(part, event.target.files); event.target.value = ""; }} />
+                    </label>
+                  </div>
+                  {uploading && artUpload && (
+                    <div className="mt-3 space-y-2">
+                      {artUpload.rows.map((row, rowIndex) => (
+                        <div key={row.url} className="flex items-center gap-3 rounded-lg border border-white/10 bg-black/30 p-2">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img src={row.url} alt="" className="h-12 w-12 shrink-0 rounded-md object-cover" />
+                          <select value={row.achievementId} onChange={(event) => setArtUpload({ ...artUpload, rows: artUpload.rows.map((item, i) => (i === rowIndex ? { ...item, achievementId: event.target.value } : item)) })} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2 py-2 text-xs font-bold text-white outline-none">
+                            <option value="">— Sem conquista (não salvar) —</option>
+                            {part.items.map((item, i) => <option key={item.id} value={item.id}>#{part.start + i} — {item.title}{item.hasArt ? " (já tem arte: troca)" : ""}</option>)}
+                          </select>
+                        </div>
+                      ))}
+                      <div className="flex flex-wrap gap-2">
+                        <button type="button" disabled={artBusy} onClick={() => void sendArtFiles()} className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-black text-emerald-100 disabled:opacity-40">
+                          {artBusy ? "Salvando..." : `Salvar ${artUpload.rows.filter((row) => row.achievementId).length} imagens`}
+                        </button>
+                        <button type="button" disabled={artBusy} onClick={closeArtUpload} className="rounded-xl border border-white/10 px-4 py-2 text-xs font-black text-white/60">Cancelar</button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {artNotice && <p className="mt-3 text-xs font-bold text-orange-100" role="status">{artNotice}</p>}
         </div>
       )}
 
