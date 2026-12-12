@@ -1,0 +1,66 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { artUploadFilename, buildArtParts, buildArtPrompt, nextArtPart, orderDownloadedFiles } from "../../lib/achievements/artParts.ts";
+
+const items = (n: number, withArt: number[] = []) =>
+  Array.from({ length: n }, (_, i) => ({ id: `a${i + 1}`, title: `Conquista ${i + 1}`, description: `Faça a coisa ${i + 1}`, hasArt: withArt.includes(i + 1) }));
+
+test("divide em partes de 10 conforme o tamanho do jogo", () => {
+  assert.equal(buildArtParts(items(25)).length, 3);
+  assert.equal(buildArtParts(items(100)).length, 10);
+  assert.equal(buildArtParts(items(7)).length, 1);
+  assert.equal(buildArtParts([]).length, 0);
+  const parts = buildArtParts(items(25));
+  assert.deepEqual(parts.map((p) => [p.index, p.start, p.items.length]), [[1, 1, 10], [2, 11, 10], [3, 21, 5]]);
+});
+
+test("a próxima parte é a primeira com conquista sem arte", () => {
+  const all1 = Array.from({ length: 10 }, (_, i) => i + 1);
+  const parts = buildArtParts(items(25, [...all1, 11]));
+  assert.equal(parts[0].done, 10);
+  assert.equal(parts[1].done, 1);
+  assert.equal(nextArtPart(parts)?.index, 2);
+  assert.equal(nextArtPart(buildArtParts(items(3, [1, 2, 3]))), null);
+});
+
+test("prompt da parte 1 sem ficha pede a ficha e espera aprovação", () => {
+  const parts = buildArtParts(items(25));
+  const text = buildArtPrompt({ gameTitle: "Jogo X", platform: "PC", part: parts[0], totalParts: parts.length });
+  assert.match(text, /PARTE 1 DE 3/);
+  assert.match(text, /FICHA DE ESTILO/);
+  assert.match(text, /espere eu responder "aprovado"/);
+  assert.match(text, /UMA imagem por resposta/);
+  assert.match(text, /"próxima"/);
+  assert.match(text, /#1 — Conquista 1 — Faça a coisa 1/);
+  assert.match(text, /#10 — Conquista 10/);
+  assert.doesNotMatch(text, /#11 —/);
+  assert.match(text, /1024 × 1024/);
+  assert.match(text, /Sem texto/);
+});
+
+test("prompt com ficha aprovada usa a ficha e não pede outra", () => {
+  const parts = buildArtParts(items(25));
+  const text = buildArtPrompt({ gameTitle: "Jogo X", part: parts[2], totalParts: 3, styleSheet: "Paleta: verde musgo e ocre." });
+  assert.match(text, /PARTE 3 DE 3/);
+  assert.match(text, /FICHA DE ESTILO APROVADA/);
+  assert.match(text, /Paleta: verde musgo e ocre\./);
+  assert.doesNotMatch(text, /espere eu responder "aprovado"/);
+  assert.match(text, /#21 — Conquista 21/);
+  assert.match(text, /#25 — Conquista 25/);
+});
+
+test("imagens na ordem em que foram baixadas", () => {
+  const files = [
+    { name: "ChatGPT Image b.png", lastModified: 300 },
+    { name: "ChatGPT Image a.png", lastModified: 100 },
+    { name: "ChatGPT Image (2).png", lastModified: 200 },
+    { name: "ChatGPT Image (10).png", lastModified: 200 },
+  ];
+  assert.deepEqual(orderDownloadedFiles(files).map((f) => f.name), ["ChatGPT Image a.png", "ChatGPT Image (2).png", "ChatGPT Image (10).png", "ChatGPT Image b.png"]);
+});
+
+test("nome do arquivo enviado é o título da conquista", () => {
+  assert.equal(artUploadFilename("Olá, Novo Mundo!", "ChatGPT Image 12.PNG"), "Olá, Novo Mundo!.png");
+  assert.equal(artUploadFilename("A/B: C?", "x.webp"), "A B C.webp");
+  assert.equal(artUploadFilename("", "x"), "conquista.png");
+});

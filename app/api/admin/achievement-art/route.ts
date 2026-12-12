@@ -28,6 +28,17 @@ function normalize(value: string) {
     .replace(/^-+|-+$/g, "");
 }
 
+/** Título inteiro, sem tirar o número do começo ("100 Caçadas" ≠ "200 Caçadas"). */
+function normalizeFull(value: string) {
+  return value
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\.(png|jpe?g|webp)$/, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 export async function POST(request: NextRequest) {
   // O ator da auditoria vem da sessão validada aqui, nunca do navegador.
   const session = await requireAdminActor(request);
@@ -65,9 +76,13 @@ export async function POST(request: NextRequest) {
         .map((achievement) => [Number(achievement.sort_order), achievement])
     );
 
+    const achievementByFullTitle = new Map(
+      (achievements ?? []).map((achievement) => [normalizeFull(achievement.title), achievement])
+    );
+
     const matches = files.map((file) => {
       const normalizedName = normalize(file.name);
-      const direct = achievementByFilename.get(normalizedName);
+      const direct = achievementByFullTitle.get(normalizeFull(file.name)) ?? achievementByFilename.get(normalizedName);
 
       // As conquistas preparadas pelo Exophase usam a ordem original no nome
       // do arquivo (01-, 02-, ...). A tabela local pode ter títulos
