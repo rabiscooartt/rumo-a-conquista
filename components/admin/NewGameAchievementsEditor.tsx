@@ -384,29 +384,6 @@ export default function NewGameAchievementsEditor({
     await saveAchievements(next);
   }
 
-  function addAchievement() {
-    const newAchievement: EditableAchievement = {
-      id: `${game.slug}-achievement-${crypto.randomUUID()}`,
-      title: "Nova conquista",
-      description: "",
-      trophy: "🥉",
-      difficulty: "Bronze",
-      status: "locked",
-      image: "",
-      isCustom: true,
-      isHidden: false,
-      isOnline: false,
-      isSecret: false,
-      isMissable: false,
-      isExophase: false,
-    };
-
-    const next = [newAchievement, ...achievements];
-    setAchievements(next);
-    setMinimized((current) => ({ ...current, [newAchievement.id]: false }));
-    void saveAchievements(next);
-  }
-
   function importAchievements() {
     const input = window.prompt("Cole a lista de conquistas, uma por linha:");
     if (!input?.trim()) return;
@@ -854,7 +831,7 @@ export default function NewGameAchievementsEditor({
             className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-red-500/40 sm:w-[220px]"
           />
           <button type="button" onClick={() => (noteOpen ? closeNote() : setNoteOpen(true))} className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-black text-emerald-200">
-            {noteOpen ? "Fechar anotação" : "✎ Anotar conquista"}
+            {noteOpen ? "Fechar" : "+ Adicionar conquista"}
           </button>
           <button type="button" onClick={importAchievements} className="rounded-xl border border-cyan-400/30 bg-cyan-500/10 px-4 py-2.5 text-xs font-black text-cyan-200">
             Importar lista
@@ -873,9 +850,6 @@ export default function NewGameAchievementsEditor({
           </button>
           <button type="button" onClick={copyNames} className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-4 py-2.5 text-xs font-black text-violet-200">
             Copiar nomes
-          </button>
-          <button type="button" onClick={addAchievement} className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2.5 text-xs font-black text-red-100">
-            + Adicionar
           </button>
         </div>
         )}
@@ -913,7 +887,7 @@ export default function NewGameAchievementsEditor({
 
       {noteOpen && (
         <div className="mt-3 rounded-2xl border border-emerald-400/25 bg-black/30 p-4">
-          <p className="text-sm font-black text-white">Anotar conquista</p>
+          <p className="text-sm font-black text-white">Adicionar conquista</p>
           <p className="mt-1 text-[10px] leading-relaxed text-white/40">
             Escreva o que você fez ou quer fazer, do seu jeito. Se já existir uma conquista parecida, ela aparece aqui antes; se não, o site sugere título, descrição e rank e salva a nova no topo da lista.
           </p>
