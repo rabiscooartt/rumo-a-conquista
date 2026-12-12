@@ -64,3 +64,13 @@ test("nome do arquivo enviado é o título da conquista", () => {
   assert.equal(artUploadFilename("A/B: C?", "x.webp"), "A B C.webp");
   assert.equal(artUploadFilename("", "x"), "conquista.png");
 });
+
+test("prompt pede ícone com símbolo único, fundo simples e sem brasão oficial", () => {
+  const parts = buildArtParts(items(3));
+  const text = buildArtPrompt({ gameTitle: "Jogo X", part: parts[0], totalParts: 1 });
+  assert.match(text, /é um ÍCONE, não um pôster/);
+  assert.match(text, /no máximo 1 ou 2 elementos de apoio/);
+  assert.match(text, /Proibido paisagem, cenário/);
+  assert.match(text, /Proibido usar o brasão, emblema, logotipo ou símbolo oficial do jogo/);
+  assert.match(text, /Antes de gerar, confira/);
+});

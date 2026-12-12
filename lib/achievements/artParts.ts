@@ -34,11 +34,12 @@ const MATRIX = [
   "1. 1 conquista = 1 imagem = 1 arquivo. PNG quadrado 1:1, 1024 × 1024 px.",
   "2. Nunca juntar conquistas: proibido grade, mosaico, colagem, painel, contact sheet ou sprite sheet.",
   "3. Edge-to-edge: a arte ocupa 100% do canvas e toca as quatro bordas. Sem margem, faixa ou fundo preto em volta.",
-  "4. Legibilidade é prioridade absoluta: 1 elemento principal dominante, poucos secundários, silhueta clara e bom contraste. Precisa ser entendida em 150–200 px.",
-  "5. Sem texto: nenhuma letra, número, nome ou logotipo dentro da imagem.",
-  "6. Originalidade: composição nova. Não copiar personagens, poses, ícones oficiais, logos ou artes reconhecíveis do jogo; use só o significado da conquista e o estilo amplo do jogo.",
-  "7. Coleção coerente: todas seguem a mesma ficha de estilo (paleta, traço, contorno, textura, fundo e acabamento), mas cada uma com símbolo próprio.",
-  "8. Nada de fórmula fixa de vermelho, dourado, metal, medalha, troféu ou 3D se o estilo do jogo não pedir.",
+  "4. Legibilidade é prioridade absoluta: é um ÍCONE, não um pôster. 1 símbolo central dominante (ocupando cerca de 60–70% da imagem) e no máximo 1 ou 2 elementos de apoio pequenos. Silhueta clara e bom contraste. Precisa ser entendida em 150–200 px.",
+  "5. Fundo simples: cor, degradê ou textura leve da paleta. Proibido paisagem, cenário, céu, montanhas, árvores ou vários planos de profundidade atrás do símbolo.",
+  "6. Sem texto: nenhuma letra, número, nome ou logotipo dentro da imagem.",
+  "7. Originalidade: composição nova. Proibido usar o brasão, emblema, logotipo ou símbolo oficial do jogo, mesmo redesenhado, estilizado ou parcial. Também não copiar personagens, poses, ícones oficiais ou artes reconhecíveis; use só o significado da conquista e o estilo amplo do jogo.",
+  "8. Coleção coerente: todas seguem a mesma ficha de estilo (paleta, traço, contorno, textura, fundo e acabamento), mas cada uma com símbolo próprio.",
+  "9. Nada de fórmula fixa de vermelho, dourado, metal, medalha, troféu ou 3D se o estilo do jogo não pedir.",
 ];
 
 const METHOD = [
@@ -77,7 +78,7 @@ export function buildArtPrompt(input: {
   } else {
     lines.push(
       "ANTES DE GERAR — FICHA DE ESTILO:",
-      `Estude o visual de ${gameTitle} (arte do jogo, interface, ícones e clima) e escreva uma FICHA DE ESTILO curta para a coleção: paleta (com tons principais), contraste, traço e contorno, textura, tipo de fundo, iluminação, acabamento e densidade de detalhes.`,
+      `Estude o visual de ${gameTitle} (arte do jogo, interface, ícones e clima) e escreva uma FICHA DE ESTILO curta para a coleção: paleta (com tons principais), contraste, traço e contorno, textura, fundo (sempre simples: cor, degradê ou textura, nunca paisagem), iluminação, acabamento e densidade de detalhes.`,
       "Entregue a ficha num único bloco de texto copiável, com no máximo 12 linhas, e PARE: espere eu responder \"aprovado\" ou pedir ajustes. Não gere imagem antes disso.",
       "Depois da aprovação, use essa ficha em todas as imagens.",
       ""
@@ -91,6 +92,7 @@ export function buildArtPrompt(input: {
     "",
     "ORDEM DE TRABALHO:",
     "- Em cada resposta, escreva primeiro no texto \"#número — nome da conquista\" e depois gere a imagem dessa conquista.",
+    "- Antes de gerar, confira: tem um símbolo só dominando? O fundo é simples? Não usa o brasão ou logo do jogo? Se algo falhar, simplifique.",
     "- Gere só UMA imagem por resposta e espere eu mandar \"próxima\" para seguir para a seguinte.",
     "- Se eu mandar \"refazer\", gere de novo a mesma conquista, mais simples ou como eu pedir.",
     "- Quando terminar a última da lista, escreva \"PARTE CONCLUÍDA\".",
