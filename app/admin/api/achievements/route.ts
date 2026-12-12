@@ -1,3 +1,4 @@
+import { isBlankAchievement } from "@/lib/blankAchievement";
 import { NextRequest, NextResponse } from "next/server";
 import { requireAdminActor } from "@/lib/admin-guard";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
@@ -105,6 +106,7 @@ export async function PUT(request: NextRequest) {
     const seenTitles = new Set<string>();
 
     for (const achievement of body.achievements) {
+      if (isBlankAchievement(achievement)) continue;
       const title = achievement.title?.trim() || "Conquista";
       const titleKey = normalizeTitle(title);
       if (!titleKey || seenTitles.has(titleKey)) continue;

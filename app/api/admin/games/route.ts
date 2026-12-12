@@ -1,3 +1,4 @@
+import { isBlankAchievement } from "@/lib/blankAchievement";
 import { revalidateTag } from "next/cache";
 import { rejectUnlessAdmin, requireAdminActor } from "@/lib/admin-guard";
 import { NextRequest, NextResponse } from "next/server";
@@ -656,6 +657,7 @@ async function prepareAchievements(
   const seenTitles = new Set<string>();
 
   for (const achievement of achievements) {
+    if (isBlankAchievement(achievement)) continue;
     const title = String(
       achievement.title?.trim() || "Conquista"
     ).trim();
