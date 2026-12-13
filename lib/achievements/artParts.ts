@@ -30,22 +30,22 @@ export function nextArtPart(parts: ArtPart[]): ArtPart | null {
 }
 
 const MATRIX = [
-  "MATRIZ VISUAL OFICIAL DO RUMO À CONQUISTA (vale para todas as imagens):",
-  "1. 1 conquista = 1 imagem = 1 arquivo. PNG quadrado 1:1, 1024 × 1024 px.",
-  "2. Nunca juntar conquistas: proibido grade, mosaico, colagem, painel, contact sheet ou sprite sheet.",
-  "3. Edge-to-edge: a arte ocupa 100% do canvas e toca as quatro bordas. Sem margem, faixa ou fundo preto em volta.",
-  "4. Legibilidade é prioridade absoluta: é um ÍCONE, não um pôster. 1 símbolo central dominante (ocupando cerca de 60–70% da imagem) e no máximo 1 ou 2 elementos de apoio pequenos. Silhueta clara e bom contraste. Precisa ser entendida em 150–200 px.",
-  "5. Fundo simples: cor, degradê ou textura leve da paleta. Proibido paisagem, cenário, céu, montanhas, árvores ou vários planos de profundidade atrás do símbolo.",
-  "6. Sem texto: nenhuma letra, número, nome ou logotipo dentro da imagem.",
-  "7. Originalidade: composição nova. Proibido usar o brasão, emblema, logotipo ou símbolo oficial do jogo, mesmo redesenhado, estilizado ou parcial. Também não copiar personagens, poses, ícones oficiais ou artes reconhecíveis; use só o significado da conquista e o estilo amplo do jogo.",
-  "8. Coleção coerente: todas seguem a mesma ficha de estilo (paleta, traço, contorno, textura, fundo e acabamento), mas cada uma com símbolo próprio.",
-  "9. Nada de fórmula fixa de vermelho, dourado, metal, medalha, troféu ou 3D se o estilo do jogo não pedir.",
+  "PADRÃO VISUAL DO RUMO À CONQUISTA (vale para todas as imagens):",
+  "1. 1 conquista = 1 imagem = 1 arquivo. PNG quadrado 1:1, 1024 × 1024 px. Nunca juntar conquistas: proibido grade, mosaico, colagem ou sprite sheet.",
+  "2. É um ÍCONE DE CONQUISTA, não uma ilustração nem um pôster. Estilo ícone chapado: formas simples, silhueta forte, contorno limpo, sombreamento mínimo (no máximo 2 tons por cor).",
+  "3. Proibido estilo realista, pintura digital detalhada, 3D renderizado, texturas de material (metal arranhado, couro, pedra), brilhos mágicos, partículas e efeitos de luz.",
+  "4. Um símbolo só: 1 objeto, criatura ou ação, centralizado, ocupando cerca de 60–70% da imagem, com folga de uns 15% até as bordas (o site coloca a moldura por cima). No máximo 1 elemento de apoio pequeno.",
+  "5. Cores: no máximo 2 cores de destaque da ficha + 1 tom claro ou escuro para contraste. Símbolo claro sobre fundo escuro (ou o contrário), com contraste forte.",
+  "6. Fundo: cor sólida ou degradê leve, de borda a borda. Proibido paisagem, cenário, céu, chão, vários planos de profundidade, moldura, borda, aro, medalhão ou escudo (a moldura é do site).",
+  "7. Sem texto: nenhuma letra, número, nome ou logotipo.",
+  "8. Originalidade: proibido usar o brasão, emblema, logotipo ou símbolo oficial do jogo, mesmo redesenhado ou parcial. Não copiar personagens, poses, ícones oficiais ou artes reconhecíveis; use o significado da conquista e elementos do universo do jogo (armas, criaturas, itens, lugares) desenhados do seu jeito.",
+  "9. Coleção coerente: todas seguem a mesma ficha (cores, fundo, contorno), cada uma com seu símbolo. Teste mental: precisa ser reconhecida em 64 px.",
 ];
 
 const METHOD = [
   "COMO CRIAR CADA UMA:",
-  "FASE 1 — BASE: a partir do nome e da descrição, defina o símbolo, objeto ou ação que comunica a conquista à primeira vista.",
-  "FASE 2 — ESTILO: aplique por cima a ficha de estilo do jogo. A ficha decide paleta, traço e acabamento; ela não decide o símbolo.",
+  "FASE 1 — SÍMBOLO: a partir do nome e da descrição, escolha UM símbolo que comunica a conquista à primeira vista (o objeto, a criatura ou a ação principal).",
+  "FASE 2 — ESTILO: desenhe esse símbolo como ícone chapado, nas cores e no fundo da ficha. A ficha decide cores e acabamento; ela não decide o símbolo.",
   "Se a geração for bloqueada, refaça a mesma conquista com um símbolo mais simples e abstrato. Nunca pule nem troque de conquista.",
 ];
 
@@ -78,8 +78,8 @@ export function buildArtPrompt(input: {
   } else {
     lines.push(
       "ANTES DE GERAR — FICHA DE ESTILO:",
-      `Estude o visual de ${gameTitle} (arte do jogo, interface, ícones e clima) e escreva uma FICHA DE ESTILO curta para a coleção: paleta (com tons principais), contraste, traço e contorno, textura, fundo (sempre simples: cor, degradê ou textura, nunca paisagem), iluminação, acabamento e densidade de detalhes.`,
-      "Entregue a ficha num único bloco de texto copiável, com no máximo 12 linhas, e PARE: espere eu responder \"aprovado\" ou pedir ajustes. Não gere imagem antes disso.",
+      `Estude o visual de ${gameTitle} (interface, ícones e clima) e escreva uma FICHA DE ESTILO curta para a coleção de ícones chapados: 2 cores de destaque (com código hex), cor do fundo (sólida ou degradê leve), tom de contraste, espessura do contorno e que tipo de símbolos do universo do jogo usar. Nada de textura, realismo ou efeitos.`,
+      "Entregue a ficha num único bloco de texto copiável, com no máximo 8 linhas, e PARE: espere eu responder \"aprovado\" ou pedir ajustes. Não gere imagem antes disso.",
       "Depois da aprovação, use essa ficha em todas as imagens.",
       ""
     );
@@ -92,7 +92,7 @@ export function buildArtPrompt(input: {
     "",
     "ORDEM DE TRABALHO:",
     "- Em cada resposta, escreva primeiro no texto \"#número — nome da conquista\" e depois gere a imagem dessa conquista.",
-    "- Antes de gerar, confira: tem um símbolo só dominando? O fundo é simples? Não usa o brasão ou logo do jogo? Se algo falhar, simplifique.",
+    "- Antes de gerar, confira: é ícone chapado (não realista)? Tem um símbolo só? O fundo é liso e sem moldura? Usa só as cores da ficha? Não usa o brasão ou logo do jogo? Dá para reconhecer em 64 px? Se algo falhar, simplifique.",
     "- Gere só UMA imagem por resposta e espere eu mandar \"próxima\" para seguir para a seguinte.",
     "- Se eu mandar \"refazer\", gere de novo a mesma conquista, mais simples ou como eu pedir.",
     "- Quando terminar a última da lista, escreva \"PARTE CONCLUÍDA\".",
