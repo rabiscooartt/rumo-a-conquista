@@ -333,6 +333,8 @@ export async function GET(request: NextRequest) {
       {
         headers: {
           "Cache-Control": "public, s-maxage=10, stale-while-revalidate=30",
+          // Leitura pública: o painel e a moldura da webcam no OBS rodam como arquivo local.
+          "Access-Control-Allow-Origin": "*",
         },
       }
     );
