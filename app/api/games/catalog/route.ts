@@ -21,7 +21,13 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json(
       { ok: true, ...catalog },
-      { headers: { "Cache-Control": "no-store, max-age=0" } }
+      {
+        headers: {
+          "Cache-Control": "no-store, max-age=0",
+          // Leitura pública: o painel e a moldura da webcam no OBS rodam como arquivo local.
+          "Access-Control-Allow-Origin": "*",
+        },
+      }
     );
   } catch (error) {
     console.error("[Public Game Catalog] Erro:", error);
