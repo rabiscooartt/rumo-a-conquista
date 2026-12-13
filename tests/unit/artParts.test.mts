@@ -44,7 +44,7 @@ test("prompt com ficha aprovada usa a ficha e não pede outra", () => {
   assert.match(text, /PARTE 3 DE 3/);
   assert.match(text, /FICHA DE ESTILO APROVADA/);
   assert.match(text, /Paleta: verde musgo e ocre\./);
-  assert.doesNotMatch(text, /espere eu responder "aprovado"/);
+  assert.doesNotMatch(text, /ANTES DE GERAR — FICHA DE ESTILO/);
   assert.match(text, /#21 — Conquista 21/);
   assert.match(text, /#25 — Conquista 25/);
 });
@@ -76,4 +76,27 @@ test("prompt segue o padrão de ícone chapado com fundo liso e sem moldura", ()
   assert.match(text, /proibido usar o brasão, emblema, logotipo ou símbolo oficial do jogo/);
   assert.match(text, /2 cores de destaque \(com código hex\)/);
   assert.match(text, /Dá para reconhecer em 64 px/);
+});
+
+test("plano de símbolos vem antes das imagens e espera aprovação", () => {
+  const parts = buildArtParts(items(25));
+  const withStyle = buildArtPrompt({ gameTitle: "Jogo X", part: parts[0], totalParts: 3, styleSheet: "Paleta: azul." });
+  assert.match(withStyle, /PLANO DE SÍMBOLOS \(antes de qualquer imagem\)/);
+  assert.match(withStyle, /"#número — nome → símbolo"/);
+  assert.match(withStyle, /espere eu responder "aprovado"/);
+  assert.match(withStyle, /Não gere imagem antes da aprovação/);
+  assert.doesNotMatch(withStyle, /Comece direto pela primeira conquista/);
+  assert.ok(withStyle.indexOf("PLANO DE SÍMBOLOS") < withStyle.indexOf("ORDEM DE TRABALHO"));
+  const noStyle = buildArtPrompt({ gameTitle: "Jogo X", part: parts[0], totalParts: 3 });
+  assert.match(noStyle, /PLANO DE SÍMBOLOS \(antes de qualquer imagem, depois da ficha aprovada\)/);
+  assert.ok(noStyle.indexOf("FICHA DE ESTILO") < noStyle.indexOf("PLANO DE SÍMBOLOS"));
+});
+
+test("regra de símbolo: do universo do jogo, sem genéricos, um objeto só", () => {
+  const text = buildArtPrompt({ gameTitle: "Jogo X", part: buildArtParts(items(3))[0], totalParts: 1 });
+  assert.match(text, /sempre do universo do jogo/);
+  assert.match(text, /estrela, check, troféu, medalha ou seta/);
+  assert.match(text, /Nunca dois objetos cruzados/);
+  assert.doesNotMatch(text, /elemento de apoio/);
+  assert.match(text, /símbolo é o do plano aprovado/);
 });
