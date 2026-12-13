@@ -17,7 +17,7 @@ function todayInSaoPaulo() {
 }
 import { findSimilarAchievements, type SimilarAchievement } from "@/lib/achievements/similarity";
 import { buildProbablePrompt, defaultRanges, estimateLive, parseProbableAnswer, type PromptAchievement, type EpisodeLive, type EpisodeRange, type ProbableCampaign, type ProbableItem } from "@/lib/achievements/probable";
-import { artUploadFilename, buildArtParts, buildArtPrompt, nextArtPart, orderDownloadedFiles, type ArtPart } from "@/lib/achievements/artParts";
+import { artUploadFilename, buildArtNamesList, buildArtParts, buildArtPrompt, nextArtPart, orderDownloadedFiles, type ArtPart } from "@/lib/achievements/artParts";
 import { looksLikeOldList, mergeSteamAchievements, type SteamAchievement, type SteamRank, type SteamSyncResult } from "@/lib/achievements/steamSync";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
@@ -285,6 +285,7 @@ export default function NewGameAchievementsEditor({
   const [artOpen, setArtOpen] = useState(false);
   const [artStyle, setArtStyle] = useState("");
   const [artCopied, setArtCopied] = useState<number | null>(null);
+  const [artNamesCopied, setArtNamesCopied] = useState<number | null>(null);
   const [artUpload, setArtUpload] = useState<{ part: number; rows: { file: File; url: string; achievementId: string }[] } | null>(null);
   const [artBusy, setArtBusy] = useState(false);
   const [artNotice, setArtNotice] = useState("");
@@ -795,6 +796,17 @@ export default function NewGameAchievementsEditor({
     }
   }
 
+  async function copyArtNames(part: ArtPart) {
+    const text = buildArtNamesList({ gameTitle: game.title, part, totalParts: artParts.length });
+    try {
+      await navigator.clipboard.writeText(text);
+      setArtNamesCopied(part.index);
+      setArtNotice(`Nomes da parte ${part.index} copiados. Cole junto com as imagens na conversa de revisão.`);
+    } catch {
+      window.prompt("Copie os nomes:", text);
+    }
+  }
+
   function pickArtFiles(part: ArtPart, list: FileList | null) {
     const files = orderDownloadedFiles(Array.from(list ?? []).filter((file) => /\.(png|jpe?g|webp)$/i.test(file.name)));
     if (!files.length) return;
@@ -1034,6 +1046,9 @@ export default function NewGameAchievementsEditor({
                     </p>
                     <button type="button" onClick={() => void copyArtPart(part)} className="rounded-xl border border-orange-400/30 bg-orange-500/10 px-3 py-2 text-[11px] font-black text-orange-100">
                       {artCopied === part.index ? "✓ Copiada" : "📋 Copiar parte"}
+                    </button>
+                    <button type="button" onClick={() => void copyArtNames(part)} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-[11px] font-black text-sky-100">
+                      {artNamesCopied === part.index ? "✓ Copiados" : "📝 Copiar nomes"}
                     </button>
                     <label className="cursor-pointer rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[11px] font-black text-emerald-100">
                       ⬆ Enviar imagens

@@ -112,6 +112,20 @@ export function buildArtPrompt(input: {
   return lines.join("\n");
 }
 
+/** Lista curta dos nomes da parte, para colar junto com as imagens na revisão. */
+export function buildArtNamesList(input: { gameTitle: string; part: ArtPart; totalParts: number }): string {
+  const { gameTitle, part, totalParts } = input;
+  const end = part.start + part.items.length - 1;
+  return [
+    `${gameTitle} — artes das conquistas — parte ${part.index} de ${totalParts} (#${part.start} a #${end})`,
+    "",
+    ...part.items.map((item, offset) => {
+      const description = item.description.trim();
+      return `#${part.start + offset} — ${item.title}${description ? ` — ${description}` : ""}`;
+    }),
+  ].join("\n");
+}
+
 /** Ordem em que as imagens foram baixadas (e, no empate, pelo nome). */
 export function orderDownloadedFiles<T extends { name: string; lastModified: number }>(files: T[]): T[] {
   return [...files].sort((a, b) => a.lastModified - b.lastModified || a.name.localeCompare(b.name, "pt-BR", { numeric: true }));

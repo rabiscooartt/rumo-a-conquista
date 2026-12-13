@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { artUploadFilename, buildArtParts, buildArtPrompt, nextArtPart, orderDownloadedFiles } from "../../lib/achievements/artParts.ts";
+import { artUploadFilename, buildArtNamesList, buildArtParts, buildArtPrompt, nextArtPart, orderDownloadedFiles } from "../../lib/achievements/artParts.ts";
 
 const items = (n: number, withArt: number[] = []) =>
   Array.from({ length: n }, (_, i) => ({ id: `a${i + 1}`, title: `Conquista ${i + 1}`, description: `Faça a coisa ${i + 1}`, hasArt: withArt.includes(i + 1) }));
@@ -99,4 +99,16 @@ test("regra de símbolo: do universo do jogo, sem genéricos, um objeto só", ()
   assert.match(text, /Nunca dois objetos cruzados/);
   assert.doesNotMatch(text, /elemento de apoio/);
   assert.match(text, /símbolo é o do plano aprovado/);
+});
+
+test("copiar nomes traz só a lista da parte para a revisão", () => {
+  const list = [...items(12)];
+  list[10] = { ...list[10], description: "" };
+  const parts = buildArtParts(list);
+  const text = buildArtNamesList({ gameTitle: "Jogo X", part: parts[1], totalParts: parts.length });
+  assert.match(text, /^Jogo X — artes das conquistas — parte 2 de 2 \(#11 a #12\)/);
+  assert.match(text, /\n#11 — Conquista 11\n/);
+  assert.match(text, /\n#12 — Conquista 12 — Faça a coisa 12$/);
+  assert.doesNotMatch(text, /#10 —/);
+  assert.doesNotMatch(text, /FICHA DE ESTILO|PADRÃO VISUAL/);
 });
