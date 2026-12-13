@@ -275,7 +275,7 @@ const fullGame = (slug, changes = {}) => ({
   emblem: { title: "Emblema", image: S(`games/${slug}/emblema.webp`), description: "e", tags: [], configured: true },
   trophies: [{ icon: S(`games/${slug}/t0.webp`), name: "T0" }],
   review: { texto: `review de ${slug}`, capa: S(`games/${slug}/review.webp`) },
-  achievementsList: [1, 2, 3].map((i) => ({ id: `l${i}`, title: `Conquista ${i}`, image: A(slug, i), status: i === 1 ? "completed" : "locked", earnedDate: i === 1 ? "2026-10-01" : "" })),
+  achievementsList: [1, 2, 3].map((i) => ({ id: `l${i}`, title: `Conquista ${i}`, description: `Descrição ${i}`, image: A(slug, i), status: i === 1 ? "completed" : "locked", earnedDate: i === 1 ? "2026-10-01" : "" })),
   ...changes,
 });
 
@@ -304,8 +304,8 @@ const fullGame = (slug, changes = {}) => ({
     trophies: [{ icon: S("games/jogo-a/t0.webp"), name: "T0" }, { icon: S("games/jogo-a/t1.webp"), name: "T1" }],
     review: { texto: "review de jogo-a", capa: S("games/jogo-a/review-2.webp") },
     achievementsList: [
-      { id: "l1", title: "Conquista 1", image: A("jogo-a", "1-b"), status: "completed", earnedDate: "2026-10-01" },
-      { id: "l4", title: "Conquista 4", image: A("jogo-a", 4), status: "locked" },
+      { id: "l1", title: "Conquista 1", description: "Descrição 1", image: A("jogo-a", "1-b"), status: "completed", earnedDate: "2026-10-01" },
+      { id: "l4", title: "Conquista 4", description: "Descrição 4", image: A("jogo-a", 4), status: "locked" },
     ],
   });
   const t3 = await twin("games", "POST", "/api/admin/games", multi);
@@ -342,7 +342,7 @@ const fullGame = (slug, changes = {}) => ({
 
   // A7. Falha parcial: jogo gravado, conquistas falham → mistura → 502 pendente; repetir conclui.
   const db7 = await freshDb(); await selectDb(db7);
-  const req7 = fullGame("jogo-a", { image: S("games/jogo-a/banner-7.webp"), achievementsList: [{ id: "l1", title: "Conquista 1", image: A("jogo-a", "1-7"), status: "completed", earnedDate: "2026-10-01" }, { id: "l2", title: "Conquista 2", image: "" }, { id: "l3", title: "Conquista 3", image: A("jogo-a", 3) }] });
+  const req7 = fullGame("jogo-a", { image: S("games/jogo-a/banner-7.webp"), achievementsList: [{ id: "l1", title: "Conquista 1", description: "Descrição 1", image: A("jogo-a", "1-7"), status: "completed", earnedDate: "2026-10-01" }, { id: "l2", title: "Conquista 2", description: "Descrição 2", image: "" }, { id: "l3", title: "Conquista 3", description: "Descrição 3", image: A("jogo-a", 3) }] });
   faults = [{ method: "POST", target: "achievements", nth: (counters["POST achievements"] ?? 0) + 1, mode: "before" }];
   const r7 = await call(NEW.games, "POST", "/api/admin/games", req7);
   faults = [];
@@ -377,7 +377,7 @@ const fullGame = (slug, changes = {}) => ({
   check("A10. reconciliação: mistura continua pendente; fechamento explícito recusado antes de 30 min; depois encerra como failed com os valores reais",
     rec1.decisions[0]?.decision === "settle_sync" && rec1.errors === 1 && rec2.errors === 1 && /30 minutos/.test(rec2.decisions[0]?.applied?.error ?? "")
       && rec3.applied === 1 && a10.pending === 0 && a10.log.at(-1).phase === "failed" && a10.log.at(-1).details.reason === "unconfirmed" && Array.isArray(a10.log.at(-1).details.actual),
-    `${rec1.errors}/${rec2.errors}/${rec3.applied} ${JSON.stringify(rec2.decisions[0]?.applied).slice(0, 90)}`);
+    `${rec1.errors}/${rec2.errors}/${rec3.applied} ${String(JSON.stringify(rec2.decisions[0]?.applied ?? rec2.decisions[0] ?? null)).slice(0, 90)}`);
   // A11. Depois da reconciliação, o jogo destrava.
   const r11 = await call(NEW.games, "POST", "/api/admin/games", fullGame("jogo-a", { image: S("games/jogo-a/banner-11.webp") }));
   check("A11. após a reconciliação, novo salvamento do jogo é aceito e confirmado", r11.status === 200 && (await audit(db9)).pending === 0, String(r11.status));
@@ -397,7 +397,7 @@ const fullGame = (slug, changes = {}) => ({
   // A13. Resposta perdida da ÚLTIMA gravação (progresso gravado, resposta some): erro para o painel,
   //      mas a auditoria é fiel (succeeded, comprovado pela releitura); repetir não cria operação nova.
   const db13 = await freshDb(); await selectDb(db13);
-  const req13 = fullGame("jogo-a", { achievementsList: [{ id: "l1", title: "Conquista 1", image: A("jogo-a", "1-13"), status: "completed", earnedDate: "2026-10-01" }, { id: "l2", title: "Conquista 2", image: "" }, { id: "l3", title: "Conquista 3", image: A("jogo-a", 3) }] });
+  const req13 = fullGame("jogo-a", { achievementsList: [{ id: "l1", title: "Conquista 1", description: "Descrição 1", image: A("jogo-a", "1-13"), status: "completed", earnedDate: "2026-10-01" }, { id: "l2", title: "Conquista 2", description: "Descrição 2", image: "" }, { id: "l3", title: "Conquista 3", description: "Descrição 3", image: A("jogo-a", 3) }] });
   faults = [{ method: "POST", target: "achievement_progress", nth: (counters["POST achievement_progress"] ?? 0) + 1, mode: "after" }];
   const r13 = await call(NEW.games, "POST", "/api/admin/games", req13);
   faults = [];
@@ -494,12 +494,12 @@ await flow("B7. games/sync PUT", "gamesSync", "PUT", "/api/admin/games/sync",
   (c) => ({ ...fullGame("jogo-a", c ? { trophies: [{ icon: S("games/jogo-a/t0-sync.webp"), name: "T0" }] } : {}), achievementsList: undefined }),
   { firstWrite: ["PATCH", "games"] });
 await flow("B8. conquistas do painel (PUT /admin/api/achievements)", "achievements", "PUT", "/admin/api/achievements",
-  (c) => ({ gameSlug: "jogo-b", achievements: c ? [{ id: "l1", title: "Conquista 1", image: A("jogo-b", "1-b8"), isCustom: true }]
-    : [{ id: "l1", title: "Conquista 1", image: A("jogo-b", 1), isCustom: true }, { id: "l2", title: "Conquista 2", image: A("jogo-b", 2), isCustom: true }] }),
-  { minItems: 2, badBody: () => ({ gameSlug: "jogo-b", achievements: [{ id: "l1", title: "Conquista 1", image: badUrl, isCustom: true }] }), firstWrite: ["DELETE", "achievement_progress"] });
+  (c) => ({ gameSlug: "jogo-b", achievements: c ? [{ id: "l1", title: "Conquista 1", description: "Descrição 1", image: A("jogo-b", "1-b8"), isCustom: true }]
+    : [{ id: "l1", title: "Conquista 1", description: "Descrição 1", image: A("jogo-b", 1), isCustom: true }, { id: "l2", title: "Conquista 2", description: "Descrição 2", image: A("jogo-b", 2), isCustom: true }] }),
+  { minItems: 2, badBody: () => ({ gameSlug: "jogo-b", achievements: [{ id: "l1", title: "Conquista 1", description: "Descrição 1", image: badUrl, isCustom: true }] }), firstWrite: ["DELETE", "achievement_progress"] });
 await flow("B9. sincronização do canal (POST)", "youtube", "POST", "/api/youtube/channel/games/sync",
-  (c) => fullGame("jogo-a", { achievementsList: [{ id: "l1", title: "Conquista 1", image: c ? A("jogo-a", "1-yt") : A("jogo-a", 1) }] }),
-  { badBody: () => fullGame("jogo-a", { achievementsList: [{ id: "l3", title: "Conquista 3", image: badUrl }] }), firstWrite: ["POST", "games"] });
+  (c) => fullGame("jogo-a", { achievementsList: [{ id: "l1", title: "Conquista 1", description: "Descrição 1", image: c ? A("jogo-a", "1-yt") : A("jogo-a", 1) }] }),
+  { badBody: () => fullGame("jogo-a", { achievementsList: [{ id: "l3", title: "Conquista 3", description: "Descrição 3", image: badUrl }] }), firstWrite: ["POST", "games"] });
 await flow("B10. sincronização do canal (PUT)", "youtube", "PUT", "/api/youtube/channel/games/sync",
   (c) => fullGame("jogo-a", { image: c ? S("games/jogo-a/yt.webp") : S("games/jogo-a/banner.webp"), achievementsList: undefined }),
   { firstWrite: ["PATCH", "games"] });
