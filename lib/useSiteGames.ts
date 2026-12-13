@@ -585,6 +585,9 @@ function calculateAchievementProgress(
   achievementVersion?: AchievementVersion
 ): AchievementProgressStats {
   const activeAchievements = achievementsList.filter((achievement) => {
+    // Escondida no Admin não conta, como na página do jogo.
+    const hiddenFlags = achievement as { isHidden?: unknown; hidden?: unknown };
+    if (hiddenFlags.isHidden === true || hiddenFlags.hidden === true) return false;
     return (
       readText(achievement.title, "").trim().length > 0 &&
       countsInVersion(achievement, achievementVersion)
