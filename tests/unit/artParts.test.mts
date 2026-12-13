@@ -65,12 +65,15 @@ test("nome do arquivo enviado é o título da conquista", () => {
   assert.equal(artUploadFilename("", "x"), "conquista.png");
 });
 
-test("prompt pede ícone com símbolo único, fundo simples e sem brasão oficial", () => {
+test("prompt segue o padrão de ícone chapado com fundo liso e sem moldura", () => {
   const parts = buildArtParts(items(3));
   const text = buildArtPrompt({ gameTitle: "Jogo X", part: parts[0], totalParts: 1 });
-  assert.match(text, /é um ÍCONE, não um pôster/);
-  assert.match(text, /no máximo 1 ou 2 elementos de apoio/);
-  assert.match(text, /Proibido paisagem, cenário/);
-  assert.match(text, /Proibido usar o brasão, emblema, logotipo ou símbolo oficial do jogo/);
-  assert.match(text, /Antes de gerar, confira/);
+  assert.match(text, /ÍCONE DE CONQUISTA, não uma ilustração/);
+  assert.match(text, /Proibido estilo realista/);
+  assert.match(text, /Um símbolo só/);
+  assert.match(text, /no máximo 2 cores de destaque/);
+  assert.match(text, /moldura, borda, aro, medalhão ou escudo \(a moldura é do site\)/);
+  assert.match(text, /proibido usar o brasão, emblema, logotipo ou símbolo oficial do jogo/);
+  assert.match(text, /2 cores de destaque \(com código hex\)/);
+  assert.match(text, /Dá para reconhecer em 64 px/);
 });
