@@ -34,7 +34,8 @@ const MATRIX = [
   "1. 1 conquista = 1 imagem = 1 arquivo. PNG quadrado 1:1, 1024 × 1024 px. Nunca juntar conquistas: proibido grade, mosaico, colagem ou sprite sheet.",
   "2. É um ÍCONE DE CONQUISTA, não uma ilustração nem um pôster. Estilo ícone chapado: formas simples, silhueta forte, contorno limpo, sombreamento mínimo (no máximo 2 tons por cor).",
   "3. Proibido estilo realista, pintura digital detalhada, 3D renderizado, texturas de material (metal arranhado, couro, pedra), brilhos mágicos, partículas e efeitos de luz.",
-  "4. Um símbolo só: 1 objeto, criatura ou ação, centralizado, ocupando cerca de 60–70% da imagem, com folga de uns 15% até as bordas (o site coloca a moldura por cima). No máximo 1 elemento de apoio pequeno.",
+  "4. Um símbolo só: 1 objeto, criatura ou ação, centralizado, ocupando cerca de 60–70% da imagem, com folga de uns 15% até as bordas (o site coloca a moldura por cima). Nunca dois objetos cruzados, combinados ou lado a lado.",
+  "4b. O símbolo é sempre do universo do jogo: um monstro, arma, item, lugar ou ação dele. Proibido símbolo genérico: estrela, check, troféu, medalha ou seta.",
   "5. Cores: no máximo 2 cores de destaque da ficha + 1 tom claro ou escuro para contraste. Símbolo claro sobre fundo escuro (ou o contrário), com contraste forte.",
   "6. Fundo: cor sólida ou degradê leve, de borda a borda. Proibido paisagem, cenário, céu, chão, vários planos de profundidade, moldura, borda, aro, medalhão ou escudo (a moldura é do site).",
   "7. Sem texto: nenhuma letra, número, nome ou logotipo.",
@@ -44,7 +45,7 @@ const MATRIX = [
 
 const METHOD = [
   "COMO CRIAR CADA UMA:",
-  "FASE 1 — SÍMBOLO: a partir do nome e da descrição, escolha UM símbolo que comunica a conquista à primeira vista (o objeto, a criatura ou a ação principal).",
+  "FASE 1 — SÍMBOLO: a partir do nome e da descrição, escolha UM símbolo do universo do jogo que comunica a conquista à primeira vista (o monstro, a arma, o item, o lugar ou a ação principal). Um objeto só; nada de estrela, check, troféu, medalha ou seta.",
   "FASE 2 — ESTILO: desenhe esse símbolo como ícone chapado, nas cores e no fundo da ficha. A ficha decide cores e acabamento; ela não decide o símbolo.",
   "Se a geração for bloqueada, refaça a mesma conquista com um símbolo mais simples e abstrato. Nunca pule nem troque de conquista.",
 ];
@@ -71,8 +72,6 @@ export function buildArtPrompt(input: {
     lines.push(
       "FICHA DE ESTILO APROVADA (siga à risca em todas as imagens desta parte):",
       style,
-      "",
-      "Comece direto pela primeira conquista da lista.",
       ""
     );
   } else {
@@ -86,13 +85,18 @@ export function buildArtPrompt(input: {
   }
 
   lines.push(
+    `PLANO DE SÍMBOLOS (antes de qualquer imagem${style ? "" : ", depois da ficha aprovada"}):`,
+    "Liste uma linha por conquista desta parte, no formato \"#número — nome → símbolo\" (um objeto só, do universo do jogo, seguindo a regra 4b).",
+    "Entregue o plano e PARE: espere eu responder \"aprovado\". Se eu pedir ajuste em alguma linha, refaça o plano. Não gere imagem antes da aprovação.",
+    "Depois da aprovação, gere cada imagem exatamente com o símbolo aprovado.",
+    "",
     ...MATRIX,
     "",
     ...METHOD,
     "",
     "ORDEM DE TRABALHO:",
     "- Em cada resposta, escreva primeiro no texto \"#número — nome da conquista\" e depois gere a imagem dessa conquista.",
-    "- Antes de gerar, confira: é ícone chapado (não realista)? Tem um símbolo só? O fundo é liso e sem moldura? Usa só as cores da ficha? Não usa o brasão ou logo do jogo? Dá para reconhecer em 64 px? Se algo falhar, simplifique.",
+    "- Antes de gerar, confira: é ícone chapado (não realista)? O símbolo é o do plano aprovado, do universo do jogo e um objeto só? O fundo é liso e sem moldura? Usa só as cores da ficha? Não usa o brasão ou logo do jogo? Dá para reconhecer em 64 px? Se algo falhar, simplifique.",
     "- Gere só UMA imagem por resposta e espere eu mandar \"próxima\" para seguir para a seguinte.",
     "- Se eu mandar \"refazer\", gere de novo a mesma conquista, mais simples ou como eu pedir.",
     "- Quando terminar a última da lista, escreva \"PARTE CONCLUÍDA\".",
