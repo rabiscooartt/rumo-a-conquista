@@ -747,6 +747,12 @@ async function prepareAchievements(
   );
 
   for (const row of existingRows) {
+    // Escondida e em branco é lixo de rascunho: sai do banco no próximo salvamento.
+    if (row.is_hidden && isBlankAchievement(row)) {
+      idsToDelete.add(row.id);
+      continue;
+    }
+
     if (row.is_hidden && !incomingKeys.has(row.legacy_id)) {
       // Conquistas ocultas não são carregadas no payload administrativo normal.
       // Preservamos a linha para que uma edição de outra conquista não a apague.

@@ -825,28 +825,32 @@ export default function NewGameAchievementsEditor({
     setArtBusy(true);
     try {
       const byId = new Map(achievements.map((item) => [item.id, item]));
-      const form = new FormData();
-      form.append("gameSlug", game.slug);
-      const titleByFile = new Map<string, string>();
-      for (const row of rows) {
+      // A Vercel recusa corpo acima de 4,5 MB antes de chegar ao site: uma imagem por envio.
+      let savedCount = 0;
+      for (const [index, row] of rows.entries()) {
         const title = formatAchievementTitle(byId.get(row.achievementId)?.title ?? "");
         const name = artUploadFilename(title, row.file.name);
-        titleByFile.set(name, row.achievementId);
+        setArtNotice(`Salvando ${index + 1}/${rows.length}: ${title || name}`);
+        const form = new FormData();
+        form.append("gameSlug", game.slug);
         form.append("files", new File([row.file], name, { type: row.file.type || "image/png" }));
-      }
-      const response = await fetch("/api/admin/achievement-art", { method: "POST", body: form });
-      const payload = await response.json().catch(() => ({}));
-      const saved = Array.isArray(payload?.saved) ? payload.saved as { filename: string; image: string }[] : [];
-      if (saved.length) {
-        const imageById = new Map(saved.map((item) => [titleByFile.get(item.filename) ?? "", item.image]));
-        setAchievements((current) => current.map((item) => (imageById.get(item.id) ? { ...item, image: imageById.get(item.id)! } : item)));
-      }
-      if (!response.ok) {
-        setArtNotice(payload?.error || "Não foi possível salvar as imagens.");
+        const response = await fetch("/api/admin/achievement-art", { method: "POST", body: form });
+        const payload = await response.json().catch(() => ({}));
+        const saved = Array.isArray(payload?.saved) ? payload.saved as { filename: string; image: string }[] : [];
+        const image = saved.find((item) => item.filename === name)?.image ?? saved[0]?.image;
+        if (response.ok && image) {
+          savedCount += 1;
+          setAchievements((current) => current.map((item) => (item.id === row.achievementId ? { ...item, image } : item)));
+          continue;
+        }
+        const reason = response.status === 413
+          ? "a imagem passa de 4,5 MB; reduza o tamanho e envie de novo"
+          : payload?.error || "o servidor recusou a imagem";
+        setArtNotice(`${savedCount} de ${rows.length} salvas. Parou em "${title || name}": ${reason}.`);
         return;
       }
       closeArtUpload();
-      setArtNotice(`✓ ${saved.length} ${saved.length === 1 ? "imagem salva" : "imagens salvas"} na parte ${artUpload.part}.`);
+      setArtNotice(`✓ ${savedCount} ${savedCount === 1 ? "imagem salva" : "imagens salvas"} na parte ${artUpload.part}.`);
     } catch {
       setArtNotice("Não foi possível salvar as imagens. Tente de novo.");
     } finally {
