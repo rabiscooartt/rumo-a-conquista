@@ -17,7 +17,7 @@ function todayInSaoPaulo() {
 }
 import { findSimilarAchievements, type SimilarAchievement } from "@/lib/achievements/similarity";
 import { buildProbablePrompt, defaultRanges, estimateLive, parseProbableAnswer, type PromptAchievement, type EpisodeLive, type EpisodeRange, type ProbableCampaign, type ProbableItem } from "@/lib/achievements/probable";
-import { artUploadFilename, buildArtNamesList, buildArtParts, buildArtPrompt, nextArtPart, orderDownloadedFiles, type ArtPart } from "@/lib/achievements/artParts";
+import { artUploadFilename, buildArtNamesList, buildArtParts, nextArtPart, orderDownloadedFiles, type ArtPart } from "@/lib/achievements/artParts";
 import { looksLikeOldList, mergeSteamAchievements, type SteamAchievement, type SteamRank, type SteamSyncResult } from "@/lib/achievements/steamSync";
 
 type AchievementRank = "Bronze" | "Prata" | "Ouro";
@@ -283,8 +283,6 @@ export default function NewGameAchievementsEditor({
   const [noteNotice, setNoteNotice] = useState("");
   // Artes das conquistas: uma conversa do ChatGPT por parte, uma imagem por conquista.
   const [artOpen, setArtOpen] = useState(false);
-  const [artStyle, setArtStyle] = useState("");
-  const [artCopied, setArtCopied] = useState<number | null>(null);
   const [artNamesCopied, setArtNamesCopied] = useState<number | null>(null);
   const [artUpload, setArtUpload] = useState<{ part: number; rows: { file: File; url: string; achievementId: string; status?: "saving" | "saved" | "error"; message?: string }[] } | null>(null);
   const [artBusy, setArtBusy] = useState(false);
@@ -767,10 +765,8 @@ export default function NewGameAchievementsEditor({
     [achievements]
   );
   const artNext = nextArtPart(artParts);
-  const artStyleKey = `rac:art-style:${game.slug}`;
 
   function openArt() {
-    try { setArtStyle(window.localStorage.getItem(artStyleKey) ?? ""); } catch { /* sem armazenamento local */ }
     setArtNotice("");
     setArtOpen(true);
   }
@@ -778,22 +774,6 @@ export default function NewGameAchievementsEditor({
   function closeArtUpload() {
     artUpload?.rows.forEach((row) => URL.revokeObjectURL(row.url));
     setArtUpload(null);
-  }
-
-  function changeArtStyle(value: string) {
-    setArtStyle(value);
-    try { window.localStorage.setItem(artStyleKey, value); } catch { /* sem armazenamento local */ }
-  }
-
-  async function copyArtPart(part: ArtPart) {
-    const prompt = buildArtPrompt({ gameTitle: game.title, platform: game.platform ?? "", part, totalParts: artParts.length, styleSheet: artStyle });
-    try {
-      await navigator.clipboard.writeText(prompt);
-      setArtCopied(part.index);
-      setArtNotice(`Parte ${part.index} copiada. Abra uma conversa NOVA no ChatGPT e cole (Ctrl+V).${artStyle.trim() ? "" : " Ele vai propor a ficha de estilo primeiro: cole a ficha aprovada no campo abaixo, para as próximas partes saírem iguais."}`);
-    } catch {
-      window.prompt("Copie o prompt:", prompt);
-    }
   }
 
   async function copyArtNames(part: ArtPart) {
@@ -1045,17 +1025,13 @@ export default function NewGameAchievementsEditor({
         <div className="mt-3 rounded-2xl border border-orange-400/25 bg-black/30 p-4">
           <p className="text-sm font-black text-white">Artes das conquistas</p>
           <p className="mt-1 text-[10px] leading-relaxed text-white/40">
-            Cada parte é uma conversa NOVA no ChatGPT, com uma imagem por conquista. 1) Copie a parte e cole no ChatGPT. 2) Aprove o plano de símbolos: ele entrega uma mensagem pronta por conquista. 3) Cole uma mensagem por vez e baixe cada imagem. 4) Envie as imagens aqui: o site liga cada uma à sua conquista e mostra antes de salvar. Conquista oculta também recebe a arte; ela aparece quando você habilitar.
+            1) Clique em 📝 Copiar nomes e cole na conversa do Claude das artes. 2) Cole no ChatGPT as mensagens que ele montar, uma por vez, e baixe cada imagem. 3) Envie as imagens aqui: o site mostra a prévia e cada linha fica verde ao salvar.
           </p>
           <p className="mt-3 text-xs font-black text-orange-100">
             {achievements.length === 0
               ? "Nenhuma conquista cadastrada."
               : `${artParts.reduce((sum, part) => sum + part.done, 0)} de ${achievements.length} com arte · ${artParts.length} ${artParts.length === 1 ? "parte" : "partes"}${artNext ? ` · próxima: parte ${artNext.index}` : " · tudo pronto ✓"}`}
           </p>
-          <label className="mt-3 block">
-            <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/30">Ficha de estilo aprovada (vai junto em todas as partes)</span>
-            <textarea value={artStyle} onChange={(event) => changeArtStyle(event.target.value)} rows={artStyle.trim() ? 4 : 2} placeholder="Vazio na primeira vez: a parte 1 pede a ficha ao ChatGPT. Depois que você aprovar, cole a ficha aqui." className="mt-2 w-full resize-y rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold leading-relaxed text-white outline-none placeholder:text-white/20 focus:border-orange-400/40" />
-          </label>
           <div className="mt-3 space-y-2">
             {artParts.map((part) => {
               const complete = part.done === part.items.length;
@@ -1069,9 +1045,6 @@ export default function NewGameAchievementsEditor({
                       <span className={complete ? "ml-2 text-emerald-300" : "ml-2 text-white/45"}>{complete ? "✓ feita" : `${part.done}/${part.items.length} com arte`}</span>
                       {isNext && <span className="ml-2 text-orange-200">← próxima</span>}
                     </p>
-                    <button type="button" onClick={() => void copyArtPart(part)} className="rounded-xl border border-orange-400/30 bg-orange-500/10 px-3 py-2 text-[11px] font-black text-orange-100">
-                      {artCopied === part.index ? "✓ Copiada" : "📋 Copiar parte"}
-                    </button>
                     <button type="button" onClick={() => void copyArtNames(part)} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-[11px] font-black text-sky-100">
                       {artNamesCopied === part.index ? "✓ Copiados" : "📝 Copiar nomes"}
                     </button>
