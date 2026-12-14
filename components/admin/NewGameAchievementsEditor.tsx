@@ -1020,7 +1020,7 @@ export default function NewGameAchievementsEditor({
         <div className="mt-3 rounded-2xl border border-orange-400/25 bg-black/30 p-4">
           <p className="text-sm font-black text-white">Artes das conquistas</p>
           <p className="mt-1 text-[10px] leading-relaxed text-white/40">
-            Cada parte é uma conversa NOVA no ChatGPT, com uma imagem por conquista. 1) Copie a parte e cole no ChatGPT. 2) Mande &quot;próxima&quot; a cada imagem. 3) Baixe as imagens na ordem e envie aqui: o site liga cada uma à sua conquista e mostra antes de salvar. Conquista oculta também recebe a arte; ela aparece quando você habilitar.
+            Cada parte é uma conversa NOVA no ChatGPT, com uma imagem por conquista. 1) Copie a parte e cole no ChatGPT. 2) Aprove o plano de símbolos: ele entrega uma mensagem pronta por conquista. 3) Cole uma mensagem por vez e baixe cada imagem. 4) Envie as imagens aqui: o site liga cada uma à sua conquista e mostra antes de salvar. Conquista oculta também recebe a arte; ela aparece quando você habilitar.
           </p>
           <p className="mt-3 text-xs font-black text-orange-100">
             {achievements.length === 0

@@ -30,7 +30,7 @@ test("prompt da parte 1 sem ficha pede a ficha e espera aprovação", () => {
   assert.match(text, /FICHA DE ESTILO/);
   assert.match(text, /espere eu responder "aprovado"/);
   assert.match(text, /UMA imagem por resposta/);
-  assert.match(text, /"próxima"/);
+  assert.doesNotMatch(text, /"próxima"/);
   assert.match(text, /#1 — Conquista 1 — Faça a coisa 1/);
   assert.match(text, /#10 — Conquista 10/);
   assert.doesNotMatch(text, /#11 —/);
@@ -111,4 +111,15 @@ test("copiar nomes traz só a lista da parte para a revisão", () => {
   assert.match(text, /\n#12 — Conquista 12 — Faça a coisa 12$/);
   assert.doesNotMatch(text, /#10 —/);
   assert.doesNotMatch(text, /FICHA DE ESTILO|PADRÃO VISUAL/);
+});
+
+test("depois do plano, entrega uma mensagem pronta por conquista e cada imagem começa do zero", () => {
+  const parts = buildArtParts(items(12));
+  const text = buildArtPrompt({ gameTitle: "Jogo X", part: parts[0], totalParts: 2, styleSheet: "Paleta: azul." });
+  assert.match(text, /MENSAGENS DE GERAÇÃO \(logo depois do plano aprovado\)/);
+  assert.match(text, /UM bloco de código por conquista/);
+  assert.match(text, /#<número> — <nome da conquista>\. Crie DO ZERO, sem usar nenhuma imagem anterior como base\. Símbolo: /);
+  assert.match(text, /só quando eu colar a mensagem daquela conquista/);
+  assert.match(text, /nunca repita o monstro ou o símbolo de outra conquista/);
+  assert.ok(text.indexOf("PLANO DE SÍMBOLOS") < text.indexOf("MENSAGENS DE GERAÇÃO"));
 });
