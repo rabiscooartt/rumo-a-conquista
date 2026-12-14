@@ -286,7 +286,7 @@ export default function NewGameAchievementsEditor({
   const [artStyle, setArtStyle] = useState("");
   const [artCopied, setArtCopied] = useState<number | null>(null);
   const [artNamesCopied, setArtNamesCopied] = useState<number | null>(null);
-  const [artUpload, setArtUpload] = useState<{ part: number; rows: { file: File; url: string; achievementId: string }[] } | null>(null);
+  const [artUpload, setArtUpload] = useState<{ part: number; rows: { file: File; url: string; achievementId: string; status?: "saving" | "saved" | "error"; message?: string }[] } | null>(null);
   const [artBusy, setArtBusy] = useState(false);
   const [artNotice, setArtNotice] = useState("");
   const isPirate = version === "unofficial";
@@ -816,6 +816,23 @@ export default function NewGameAchievementsEditor({
     setArtNotice(files.length > part.items.length ? `Vieram ${files.length} imagens para ${part.items.length} conquistas: as que sobraram ficam sem conquista.` : "");
   }
 
+  /** Acima de ~3,5 MB, reduz para 1024 px no navegador antes de enviar (o servidor otimiza de novo). */
+  async function shrinkForUpload(file: File): Promise<File> {
+    if (file.size <= 3.5 * 1024 * 1024) return file;
+    try {
+      const bitmap = await createImageBitmap(file);
+      const scale = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(bitmap.width * scale);
+      canvas.height = Math.round(bitmap.height * scale);
+      canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, "image/webp", 0.92));
+      return blob ? new File([blob], file.name.replace(/\.\w+$/, ".webp"), { type: "image/webp" }) : file;
+    } catch {
+      return file;
+    }
+  }
+
   async function sendArtFiles() {
     if (!artUpload) return;
     const rows = artUpload.rows.filter((row) => row.achievementId);
@@ -823,35 +840,43 @@ export default function NewGameAchievementsEditor({
     if (!rows.length) { setArtNotice("Nenhuma imagem está ligada a uma conquista."); return; }
     if (new Set(ids).size !== ids.length) { setArtNotice("Duas imagens estão na mesma conquista. Ajuste antes de salvar."); return; }
     setArtBusy(true);
-    try {
-      const byId = new Map(achievements.map((item) => [item.id, item]));
-      const form = new FormData();
-      form.append("gameSlug", game.slug);
-      const titleByFile = new Map<string, string>();
-      for (const row of rows) {
+    setArtNotice("");
+    const byId = new Map(achievements.map((item) => [item.id, item]));
+    const markRow = (url: string, patch: { status: "saving" | "saved" | "error"; message?: string }) =>
+      setArtUpload((current) => (current ? { ...current, rows: current.rows.map((item) => (item.url === url ? { ...item, ...patch } : item)) } : current));
+    let savedCount = 0;
+    let failedCount = 0;
+    // Uma imagem por envio: a Vercel recusa pedidos acima de ~4,5 MB, e cada linha mostra o próprio resultado.
+    for (const row of rows) {
+      if (row.status === "saved") { savedCount += 1; continue; }
+      markRow(row.url, { status: "saving" });
+      try {
         const title = formatAchievementTitle(byId.get(row.achievementId)?.title ?? "");
-        const name = artUploadFilename(title, row.file.name);
-        titleByFile.set(name, row.achievementId);
-        form.append("files", new File([row.file], name, { type: row.file.type || "image/png" }));
+        const file = await shrinkForUpload(row.file);
+        const form = new FormData();
+        form.append("gameSlug", game.slug);
+        form.append("files", new File([file], artUploadFilename(title, file.name), { type: file.type || "image/png" }));
+        const response = await fetch("/api/admin/achievement-art", { method: "POST", body: form });
+        const payload = await response.json().catch(() => ({}));
+        const image = Array.isArray(payload?.saved) ? (payload.saved[0]?.image as string | undefined) : undefined;
+        if (!response.ok || !image) {
+          const reason = response.status === 413 ? "imagem grande demais para enviar" : payload?.error || `erro ${response.status}`;
+          throw new Error(reason);
+        }
+        setAchievements((current) => current.map((item) => (item.id === row.achievementId ? { ...item, image } : item)));
+        markRow(row.url, { status: "saved" });
+        savedCount += 1;
+      } catch (error) {
+        markRow(row.url, { status: "error", message: error instanceof Error ? error.message : "não foi possível salvar" });
+        failedCount += 1;
       }
-      const response = await fetch("/api/admin/achievement-art", { method: "POST", body: form });
-      const payload = await response.json().catch(() => ({}));
-      const saved = Array.isArray(payload?.saved) ? payload.saved as { filename: string; image: string }[] : [];
-      if (saved.length) {
-        const imageById = new Map(saved.map((item) => [titleByFile.get(item.filename) ?? "", item.image]));
-        setAchievements((current) => current.map((item) => (imageById.get(item.id) ? { ...item, image: imageById.get(item.id)! } : item)));
-      }
-      if (!response.ok) {
-        setArtNotice(payload?.error || "Não foi possível salvar as imagens.");
-        return;
-      }
-      closeArtUpload();
-      setArtNotice(`✓ ${saved.length} ${saved.length === 1 ? "imagem salva" : "imagens salvas"} na parte ${artUpload.part}.`);
-    } catch {
-      setArtNotice("Não foi possível salvar as imagens. Tente de novo.");
-    } finally {
-      setArtBusy(false);
     }
+    setArtBusy(false);
+    setArtNotice(
+      failedCount
+        ? `${savedCount} salvas, ${failedCount} com erro (marcadas em vermelho). Clique em Salvar de novo para tentar só as que falharam.`
+        : `✓ ${savedCount} ${savedCount === 1 ? "imagem salva" : "imagens salvas"} na parte ${artUpload.part}.`
+    );
   }
 
   function useAutomaticImage(id: string, title: string) {
@@ -1058,28 +1083,49 @@ export default function NewGameAchievementsEditor({
                   {uploading && artUpload && (
                     <div className="mt-3 space-y-2">
                       {artUpload.rows.map((row, rowIndex) => (
-                        <div key={row.url} className="flex items-center gap-3 rounded-lg border border-white/10 bg-black/30 p-2">
+                        <div key={row.url} className={row.status === "saved" ? "flex flex-wrap items-center gap-3 rounded-lg border border-emerald-400/50 bg-emerald-500/10 p-2" : row.status === "error" ? "flex flex-wrap items-center gap-3 rounded-lg border border-red-400/50 bg-red-500/10 p-2" : "flex flex-wrap items-center gap-3 rounded-lg border border-white/10 bg-black/30 p-2"}>
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img src={row.url} alt="" className="h-12 w-12 shrink-0 rounded-md object-cover" />
-                          <select value={row.achievementId} onChange={(event) => setArtUpload({ ...artUpload, rows: artUpload.rows.map((item, i) => (i === rowIndex ? { ...item, achievementId: event.target.value } : item)) })} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2 py-2 text-xs font-bold text-white outline-none">
+                          <select disabled={artBusy || row.status === "saved"} value={row.achievementId} onChange={(event) => setArtUpload({ ...artUpload, rows: artUpload.rows.map((item, i) => (i === rowIndex ? { ...item, achievementId: event.target.value } : item)) })} className="min-w-0 flex-1 rounded-lg border border-white/10 bg-black/40 px-2 py-2 text-xs font-bold text-white outline-none">
                             <option value="">— Sem conquista (não salvar) —</option>
                             {part.items.map((item, i) => <option key={item.id} value={item.id}>#{part.start + i} — {item.title}{item.hasArt ? " (já tem arte: troca)" : ""}</option>)}
                           </select>
+                          {row.status && (
+                            <span className={row.status === "saved" ? "shrink-0 text-xs font-black text-emerald-300" : row.status === "error" ? "w-full text-xs font-bold text-red-300 sm:w-auto" : "shrink-0 text-xs font-bold text-white/60"}>
+                              {row.status === "saved" ? "✓ Salva" : row.status === "error" ? `✗ ${row.message ?? "erro"}` : "Salvando..."}
+                            </span>
+                          )}
                         </div>
                       ))}
-                      <div className="flex flex-wrap gap-2">
-                        <button type="button" disabled={artBusy} onClick={() => void sendArtFiles()} className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-black text-emerald-100 disabled:opacity-40">
-                          {artBusy ? "Salvando..." : `Salvar ${artUpload.rows.filter((row) => row.achievementId).length} imagens`}
-                        </button>
-                        <button type="button" disabled={artBusy} onClick={closeArtUpload} className="rounded-xl border border-white/10 px-4 py-2 text-xs font-black text-white/60">Cancelar</button>
-                      </div>
+                      {(() => {
+                        const linked = artUpload.rows.filter((row) => row.achievementId);
+                        const allSaved = linked.length > 0 && linked.every((row) => row.status === "saved");
+                        const pending = linked.filter((row) => row.status !== "saved").length;
+                        return (
+                          <>
+                            {artNotice && (
+                              <p className={allSaved ? "rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-3 py-2 text-sm font-black text-emerald-200" : "rounded-lg border border-orange-400/30 bg-orange-500/10 px-3 py-2 text-xs font-bold text-orange-100"} role="status">
+                                {artNotice}
+                              </p>
+                            )}
+                            <div className="flex flex-wrap gap-2">
+                              {!allSaved && (
+                                <button type="button" disabled={artBusy} onClick={() => void sendArtFiles()} className="rounded-xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-2 text-xs font-black text-emerald-100 disabled:opacity-40">
+                                  {artBusy ? `Salvando... (${linked.filter((row) => row.status === "saved").length}/${linked.length})` : `Salvar ${pending} ${pending === 1 ? "imagem" : "imagens"}`}
+                                </button>
+                              )}
+                              <button type="button" disabled={artBusy} onClick={() => { closeArtUpload(); setArtNotice(""); }} className="rounded-xl border border-white/10 px-4 py-2 text-xs font-black text-white/60">{allSaved ? "Fechar" : "Cancelar"}</button>
+                            </div>
+                          </>
+                        );
+                      })()}
                     </div>
                   )}
                 </div>
               );
             })}
           </div>
-          {artNotice && <p className="mt-3 text-xs font-bold text-orange-100" role="status">{artNotice}</p>}
+          {artNotice && !artUpload && <p className="mt-3 text-xs font-bold text-orange-100" role="status">{artNotice}</p>}
         </div>
       )}
 
