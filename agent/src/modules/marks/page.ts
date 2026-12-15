@@ -19,8 +19,8 @@ export const MARKS_HTML = `<!doctype html>
 <body>
 <div class="bg" aria-hidden="true"></div>
 <nav class="topbar">
-  <a class="back" href="/modules/dock/">← Painel</a>
   <div class="wordmark" aria-label="Rumo à Conquista"><span>Rumo à</span><b>Conquista</b></div>
+  <button type="button" class="ghost" id="app-settings" hidden>⚙ Configurações</button>
 </nav>
 
 <header class="hero">
@@ -152,7 +152,7 @@ body { margin: 0; min-height: 100vh; color: var(--text); font: 500 14px/1.45 var
   border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; }
 .back { color: var(--muted); text-decoration: none; font: 700 12px var(--body); letter-spacing: .02em; transition: color .16s; }
 .back:hover { color: var(--red-400); }
-.wordmark { display: flex; flex-direction: column; align-items: flex-end; line-height: .9; text-transform: uppercase; }
+.wordmark { display: flex; flex-direction: column; align-items: flex-start; line-height: .9; text-transform: uppercase; }
 .wordmark span { font-size: 10px; font-weight: 700; letter-spacing: .18em; color: var(--faint); }
 .wordmark b { font-size: 19px; font-weight: 800; letter-spacing: .04em;
   background: linear-gradient(180deg, #fff 10%, #c9ccd2 55%, #8d9097 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -546,6 +546,11 @@ export const MARKS_JS = `"use strict";
     resetPublish();
   });
 
+  // No aplicativo de desktop: Configurações (token do site, OBS e backup) abrem na mesma janela.
+  if (window.rumoApp && window.rumoApp.openSettings) {
+    $("app-settings").hidden = false;
+    $("app-settings").addEventListener("click", () => window.rumoApp.openSettings());
+  }
   load(false).catch((e) => say($("msg"), "error", "Não foi possível carregar: " + e.message));
 })();
 `;
