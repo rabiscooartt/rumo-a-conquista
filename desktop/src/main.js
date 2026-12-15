@@ -297,6 +297,7 @@ function refreshTray() {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: "Abrir", click: () => showMain() },
+      { label: "Marcar conquistas", click: () => showMain("/modules/marks/") },
       { label: "Revisar momentos", click: () => showMain("/modules/moments/") },
       { label: "Preparar sessão", click: () => showMain("/modules/session/") },
       { label: "Jornada de Estreia", click: () => showMain("/modules/journey/") },
