@@ -110,6 +110,8 @@ export function marksModule(options: { now?: () => number } = {}): AgentModule {
             sessionSlug: session?.slug ?? null,
             slug,
             achievements: slug && cache ? cache.forGame(slug) : [],
+            // Conquistas que o site lista na Jornada de Estreia concluída do jogo (selo na tela).
+            journeyIds: slug && cache ? (cache.game(slug)?.journeyIds ?? []) : [],
             marks: slug ? marksFor(slug) : [],
             drafts: pending.map((m) => ({ ...m, gameTitle: titles.get(m.slug) ?? m.slug })),
             site: cache?.info() ?? null,

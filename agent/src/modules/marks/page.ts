@@ -240,6 +240,7 @@ input:focus-visible, button:focus-visible { outline: none; border-color: rgba(25
 .tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
 .ach-desc { margin: 3px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.4; text-shadow: 0 1px 2px rgba(0,0,0,.88); }
 .ach-mark { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 8px; font: 700 11px var(--body); color: var(--faint); letter-spacing: .06em; text-transform: uppercase; }
+.ach-sync { display: inline-flex; gap: 6px; flex-wrap: wrap; }
 .ach-mark label { display: inline-flex; align-items: center; gap: 6px; }
 .ach-mark input[type="date"] { width: auto; padding: 5px 8px; font-size: 13px; letter-spacing: 0; text-transform: none; }
 .tick { flex: none; width: 40px; height: 40px; border-radius: 12px; cursor: pointer; display: grid; place-items: center; font-size: 20px; font-weight: 900;
@@ -428,9 +429,10 @@ export const MARKS_JS = `"use strict";
     if (a.isCustom) tags.append(el("span", "tag tag-custom", "Custom"));
     if (a.rank) tags.append(el("span", "tag", a.rank));
     if (a.isSecret) tags.append(el("span", "tag tag-secret", "Secreta"));
-    if (a.completed) tags.append(el("span", "tag tag-done", "✓ No site"));
     const tick = q(".tick");
     const published = !!(m && m.publishedAt);
+    // "✓ No site" só para o que não foi publicado por aqui (o publicado já mostra "✓ Publicada").
+    if (a.completed && !published) tags.append(el("span", "tag tag-done", "✓ No site"));
     if (a.completed || published) {
       tick.disabled = true; tick.setAttribute("aria-pressed", "true");
       tick.setAttribute("aria-label", a.completed ? "Já concluída no site" : "Publicada");
@@ -448,6 +450,10 @@ export const MARKS_JS = `"use strict";
       const tag = syncTag(m);
       if (tag) q(".ach-sync").append(tag);
       else q(".ach-sync").append(el("span", "tag tag-session", "Rascunho"));
+      // Publicada durante a Jornada (em andamento) ou listada na Jornada concluída: selo da Jornada.
+      const game = state.games.find((g) => g.slug === slug);
+      const inJourney = (game && game.journey === "in_progress") || (state.journeyIds || []).includes(a.id);
+      if (published && inJourney) q(".ach-sync").append(el("span", "tag tag-journey", "✣ Jornada de Estreia"));
     }
     return node;
   }
