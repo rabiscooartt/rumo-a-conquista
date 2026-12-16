@@ -1320,7 +1320,7 @@ function ActivityRow({
 
   return (
     <article className="border-b border-white/[0.07] px-3.5 py-4 last:border-b-0 md:px-4 md:py-3.5">
-      <div className={`grid grid-cols-[44px_minmax(0,1fr)] items-center gap-3 md:ml-[30px] md:w-[calc(100%_-_60px)] ${isAdmin ? "md:grid-cols-[70px_minmax(0,1fr)_96px_120px_62px]" : "md:grid-cols-[70px_minmax(0,1fr)_96px_120px]"}`}>
+      <div className={`grid grid-cols-[44px_minmax(0,1fr)] items-center gap-3 md:ml-[30px] md:w-[calc(100%_-_60px)] ${isAdmin ? "md:grid-cols-[70px_minmax(0,1fr)_96px_120px_80px]" : "md:grid-cols-[70px_minmax(0,1fr)_96px_120px]"}`}>
       <div>
         <p className="text-[29px] font-black leading-none tracking-tight text-white max-md:font-[family-name:var(--font-display)] max-md:text-[34px] max-md:font-bold md:text-[31px]">
           {date.getDate()}
@@ -1412,7 +1412,7 @@ function ActivityRow({
       </div>
 
       {isAdmin && (
-        <div className="hidden items-center justify-end gap-1 md:flex">
+        <div className="hidden items-center justify-end gap-1 md:flex md:pl-4">
           <button
             type="button"
             onClick={() => onEdit(entry)}
