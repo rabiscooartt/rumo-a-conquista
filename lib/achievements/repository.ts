@@ -1,4 +1,5 @@
 import { supabase } from "@/lib/supabase";
+import { progressEpisodeFields } from "@/lib/achievements/progressEpisodes";
 import type {
   AchievementLoadResult,
   AchievementRank,
@@ -29,6 +30,8 @@ type DatabaseAchievement = {
     earned_at: string | null;
     rank_override: AchievementRank | null;
     image_override: string | null;
+    episode?: string | null;
+    live_url?: string | null;
   }>;
 };
 
@@ -131,7 +134,9 @@ export async function loadAchievementsForGame(
         status,
         earned_at,
         rank_override,
-        image_override
+        image_override,
+        episode,
+        live_url
       )
     `)
     .eq("game_slug", gameSlug)
@@ -185,6 +190,7 @@ export function mapAchievementRows(rows: unknown[]) {
       difficulty: rank,
       status: progress?.status ?? "locked",
       earnedDate: progress?.earned_at ?? "",
+      ...progressEpisodeFields(progress),
       image: progress?.image_override || achievement.image,
       source: achievement.source ?? "manual",
       externalId: achievement.external_id ?? undefined,

@@ -17,7 +17,8 @@ export function publicProgress<P extends { status?: string | null; earned_at?: s
   hide: boolean
 ): P | undefined {
   if (!hide || !progress) return progress;
-  return { ...progress, status: "locked", earned_at: null };
+  // EP e link da live também entregam o que já foi feito.
+  return { ...progress, status: "locked", earned_at: null, ...("episode" in progress ? { episode: null } : {}), ...("live_url" in progress ? { live_url: null } : {}) };
 }
 
 /**

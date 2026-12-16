@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSiteAchievements } from "@/lib/useSiteAchievements";
+import { mergeProgressEpisodes } from "@/lib/achievements/progressEpisodes";
 import { homeImageSrc } from "@/lib/homeImages";
 import type { SiteAchievement } from "@/lib/achievements/types";
 import { countsInVersion, type AchievementVersion } from "@/lib/achievements/version";
@@ -34,6 +35,9 @@ export type AchievementInput = {
   hidden?: boolean;
   isOnline?: boolean;
   isSecret?: boolean;
+  /** EP e link da live de conquista feita fora da Jornada (achievement_progress). */
+  episode?: string;
+  liveUrl?: string;
 };
 
 export type ManualAchievementState = {
@@ -602,7 +606,18 @@ export default function GameAchievementsPanel(
     [journeyIdList]
   );
   const youtubePlaylistUrl = props.youtubePlaylistUrl?.trim() ?? "";
-  const achievementMeta = props.achievementMeta ?? {};
+  const rawAchievementMeta = props.achievementMeta;
+  // Da Jornada: achievementMeta. Fora dela: EP e link das colunas novas; vazias, o antigo.
+  const achievementMeta = useMemo(
+    () =>
+      mergeProgressEpisodes(
+        rawAchievementMeta ?? {},
+        baseAchievements,
+        getAchievementKey,
+        (key) => journeyIdSet.has(key)
+      ),
+    [rawAchievementMeta, baseAchievements, journeyIdSet]
+  );
 
   const [manualStates, setManualStates] = useState<
     Record<string, ManualAchievementState>

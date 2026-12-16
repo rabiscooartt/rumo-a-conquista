@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { rejectUnlessAdmin } from "@/lib/admin-guard";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { invalidatePublicGameData } from "@/lib/publicDataCache";
+import { journeyAchievementIds } from "@/lib/achievements/progressEpisodes";
 
 const OWNER_KEY = "default";
 
@@ -168,7 +169,7 @@ export async function POST(request: Request) {
       if (resetIds.length) {
         const { error: resetError } = await client
           .from("achievement_progress")
-          .update({ status: "locked", earned_at: null })
+          .update({ status: "locked", earned_at: null, episode: null, live_url: null })
           .eq("owner_key", OWNER_KEY)
           .in("achievement_id", resetIds);
 
@@ -320,11 +321,20 @@ export async function POST(request: Request) {
       row: { id: string; legacy_id: string; title: string; game_slug: string };
     }>;
 
+    // Conquistas da Jornada guardam o EP em achievementMeta; as demais, na linha de progresso.
+    const review = asRecord(game.review);
+    const firstJourney = asRecord(review.__firstJourney);
+    const rawMeta = asRecord(firstJourney.achievementMeta);
+    const journeyIds = journeyAchievementIds(review);
+    const keyOf = (row: { id: string; legacy_id: string }) => String(row.legacy_id || row.id).trim();
+    const isJourneyRow = (row: { id: string; legacy_id: string }) =>
+      journeyIds.has(keyOf(row)) || journeyIds.has(String(row.id).trim());
+
     if (validRecords.length > 0) {
       const progressIds = validRecords.map((record) => record.row.id);
       const { data: existingProgress, error: progressReadError } = await client
         .from("achievement_progress")
-        .select("achievement_id, status")
+        .select("achievement_id, status, episode, live_url")
         .eq("owner_key", OWNER_KEY)
         .in("achievement_id", progressIds);
 
@@ -337,10 +347,32 @@ export async function POST(request: Request) {
         ])
       );
 
+      const episodeByAchievementId = new Map(
+        (existingProgress ?? []).map((progress) => [
+          String(progress.achievement_id),
+          { episode: cleanText(progress.episode), liveUrl: cleanText(progress.live_url) },
+        ])
+      );
+
       for (const record of validRecords) {
+        // Fora da Jornada: EP e link na própria linha. O link só fica se o EP não mudou
+        // (o da coluna ou, antes das colunas, o que estava em achievementMeta).
+        let episodeFields: { episode: string | null; live_url: string | null } | null = null;
+        if (!isJourneyRow(record.row)) {
+          const previousColumn = episodeByAchievementId.get(record.row.id);
+          const previousMeta = asRecord(rawMeta[keyOf(record.row)]);
+          const previousEpisode = previousColumn?.episode || cleanText(previousMeta.episode);
+          const previousUrl = previousColumn?.episode ? previousColumn.liveUrl : cleanText(previousMeta.liveUrl);
+          const keepUrl = Boolean(record.episode) && normalizeEpisode(previousEpisode) === normalizeEpisode(record.episode);
+          episodeFields = {
+            episode: record.episode || null,
+            live_url: keepUrl && previousUrl ? previousUrl : null,
+          };
+        }
+
         const { data: updated, error: progressUpdateError } = await client
           .from("achievement_progress")
-          .update({ earned_at: record.earnedDate || null })
+          .update({ earned_at: record.earnedDate || null, ...(episodeFields ?? {}) })
           .eq("owner_key", OWNER_KEY)
           .eq("achievement_id", record.row.id)
           .select("achievement_id");
@@ -361,15 +393,13 @@ export async function POST(request: Request) {
               owner_key: OWNER_KEY,
               status,
               earned_at: record.earnedDate,
+              ...(episodeFields ?? {}),
             });
           if (progressInsertError) throw progressInsertError;
         }
       }
     }
 
-    const review = asRecord(game.review);
-    const firstJourney = asRecord(review.__firstJourney);
-    const rawMeta = asRecord(firstJourney.achievementMeta);
     const achievementMeta: Record<string, Record<string, unknown>> = Object.fromEntries(
       Object.entries(rawMeta).map(([id, value]) => [id, { ...asRecord(value) }])
     );
@@ -380,7 +410,11 @@ export async function POST(request: Request) {
       const previousEpisode = cleanText(previous.episode);
       const previousUrl = cleanText(previous.liveUrl);
 
-      if (record.episode) {
+      if (!isJourneyRow(record.row)) {
+        // O EP desta conquista já foi para a linha de progresso: sai daqui.
+        delete previous.episode;
+        delete previous.liveUrl;
+      } else if (record.episode) {
         previous.episode = record.episode;
         if (normalizeEpisode(previousEpisode) !== normalizeEpisode(record.episode)) {
           delete previous.liveUrl;

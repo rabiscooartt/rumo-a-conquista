@@ -68,6 +68,9 @@ type GameLike = {
 type AchievementLike = {
   id?: string;
   title?: string;
+  /** EP e link de conquista feita fora da Jornada (achievement_progress). */
+  episode?: string;
+  liveUrl?: string;
   description?: string;
   image?: string;
   earnedDate?: string;
@@ -288,6 +291,13 @@ function getAchievementJourneyMeta(
   game: GameLike | undefined,
   achievement: AchievementLike
 ): AchievementJourneyMetaLike {
+  // Fora da Jornada, o EP e o link vêm da linha de progresso e valem sobre o antigo.
+  const columnEpisode = achievement.episode?.trim();
+  if (columnEpisode) {
+    const { liveUrl: _oldUrl, ...previous } = getAchievementJourneyMeta(game, { ...achievement, episode: undefined });
+    void _oldUrl;
+    return { ...previous, episode: columnEpisode, ...(achievement.liveUrl?.trim() ? { liveUrl: achievement.liveUrl.trim() } : {}) };
+  }
   const metadata = game?.firstJourney?.achievementMeta;
   if (!metadata) return {};
 

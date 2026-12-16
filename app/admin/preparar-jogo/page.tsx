@@ -283,7 +283,8 @@ function mapPublishedAchievementsForPreparation(
             : "Bronze";
       const name = String(item.title ?? item.name ?? `Conquista ${index + 1}`).trim();
       const description = String(item.description ?? "").trim();
-      const episode = String(meta.episode ?? item.episode ?? "").trim();
+      // Da Jornada: achievementMeta. Fora dela: a coluna nova (item.episode) e, vazia, o antigo.
+      const episode = (journeyIds.has(id) ? String(meta.episode ?? item.episode ?? "") : String(item.episode || meta.episode || "")).trim();
       const dateRaw = String(meta.date ?? "").trim() || String(item.earnedDate ?? item.earned_at ?? "").trim();
       const rawStatus = String(item.status ?? "locked").toLocaleLowerCase("pt-BR");
       const status: A["status"] =
