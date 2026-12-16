@@ -44,9 +44,9 @@ export const MARKS_HTML = `<!doctype html>
     <div class="current" id="current" hidden>
       <div class="current-head">
         <b class="current-title" id="game-title"></b>
-        <span class="tags" id="game-tags"></span>
         <span class="tag tag-ghost" id="game-session" hidden>Jogo da sessão</span>
       </div>
+      <div class="facts" id="game-tags"></div>
       <div class="progress" aria-hidden="true"><i id="game-bar"></i></div>
       <p class="small" id="game-progress"></p>
     </div>
@@ -208,6 +208,10 @@ input:focus-visible, button:focus-visible { outline: none; border-color: rgba(25
 .tag-progress { color: var(--red-300); background: rgba(251,44,54,.10); border-color: rgba(251,44,54,.30); }
 .tag-journey { color: #fff; background: linear-gradient(90deg, rgba(251,44,54,.55), rgba(185,28,28,.35)); border-color: rgba(255,100,103,.6);
   box-shadow: 0 0 14px rgba(251,44,54,.35); }
+.facts { display: flex; flex-wrap: wrap; gap: 8px 18px; margin-top: 10px; }
+.facts:empty { display: none; }
+.fact { display: inline-flex; align-items: center; gap: 7px; }
+.fact small { color: var(--faint); font: 700 10px var(--body); letter-spacing: .12em; text-transform: uppercase; }
 .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); color: var(--muted);
   font: 700 12px var(--body); cursor: pointer; transition: all .16s; }
@@ -326,15 +330,21 @@ export const MARKS_JS = `"use strict";
   }
 
   // Situação do jogo no site (só leitura): Jornada de Estreia, fila, finalizado ou em progresso.
+  // Cada informação com o seu rótulo: "Jogo" (situação no site) e "Jornada de Estreia" (só se o jogo tiver).
+  function fact(label, cls, text) {
+    const f = el("span", "fact");
+    f.append(el("small", "", label), el("span", "tag " + cls, text));
+    return f;
+  }
   function gameTags(g) {
-    const tags = [];
-    if (g.journey === "in_progress") tags.push(el("span", "tag tag-journey", "✣ Jornada de Estreia"));
-    else if (g.journey === "not_started") tags.push(el("span", "tag tag-ghost", "Jornada a iniciar"));
-    else if (g.journey === "completed") tags.push(el("span", "tag tag-done", "Jornada concluída"));
-    if (g.status === "planned") tags.push(el("span", "tag tag-queue", g.backlogOrder ? "Na fila · nº " + g.backlogOrder : "Na fila"));
-    else if (g.status === "completed") tags.push(el("span", "tag tag-done", "Finalizado"));
-    else if (g.status === "progress") tags.push(el("span", "tag tag-progress", "Em progresso"));
-    return tags;
+    const facts = [];
+    if (g.status === "planned") facts.push(fact("Jogo", "tag-queue", g.backlogOrder ? "Na fila · nº " + g.backlogOrder : "Na fila"));
+    else if (g.status === "completed") facts.push(fact("Jogo", "tag-done", "Finalizado"));
+    else if (g.status === "progress") facts.push(fact("Jogo", "tag-progress", "Em progresso"));
+    if (g.journey === "in_progress") facts.push(fact("Jornada de Estreia", "tag-journey", "✣ Em andamento"));
+    else if (g.journey === "not_started") facts.push(fact("Jornada de Estreia", "tag-ghost", "A iniciar"));
+    else if (g.journey === "completed") facts.push(fact("Jornada de Estreia", "tag-done", "✓ Concluída"));
+    return facts;
   }
 
   let state = null;
