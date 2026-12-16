@@ -1495,7 +1495,8 @@ export default function GameAchievementsPanel(
             const showJourneyLabel =
               !isFinalMastery &&
               (isFirstEpisodeAchievement ||
-                (isJourneyAchievement && journeyLockActive && !hasEpisodeMetadata));
+                // Conquista da Jornada de Estreia leva sempre o selo, mesmo com o EP gravado pelo programa.
+                (isJourneyAchievement && journeyLockActive));
             // Fora da Jornada continuam bloqueadas somente as conquistas
             // ainda não obtidas. Um registro manual publicado como completed
             // deve aparecer desbloqueado mesmo quando o bloqueio da Jornada está ativo.
