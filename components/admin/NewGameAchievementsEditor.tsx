@@ -225,9 +225,12 @@ export default function NewGameAchievementsEditor({
   onJourneyIdsChange,
   collapsed = false,
   onToggle,
+  onSaveMastery,
 }: {
   game: SiteGame;
   onSave: (update: Partial<SiteGame>) => Promise<boolean>;
+  /** Salva só a Maestria Final (nome, descrição e imagem), sem mexer na lista de conquistas. */
+  onSaveMastery?: (finalBadge: NonNullable<SiteGame["finalBadge"]>) => Promise<boolean>;
   journeyIds?: string[];
   manualRecords?: Record<string, AchievementRecordMeta>;
   journeySelectionEnabled?: boolean;
@@ -287,6 +290,13 @@ export default function NewGameAchievementsEditor({
   const [artUpload, setArtUpload] = useState<{ part: number; rows: { file: File; url: string; achievementId: string; status?: "saving" | "saved" | "error"; message?: string }[] } | null>(null);
   const [artBusy, setArtBusy] = useState(false);
   const [artNotice, setArtNotice] = useState("");
+  const [mastery, setMastery] = useState(() => ({
+    title: game.finalBadge?.title?.trim() || "",
+    description: game.finalBadge?.description?.trim() || "",
+    image: game.finalBadge?.image?.trim() || "",
+  }));
+  const [masteryBusy, setMasteryBusy] = useState(false);
+  const [masteryNotice, setMasteryNotice] = useState("");
   const isPirate = version === "unofficial";
   const [minimized, setMinimized] = useState<Record<string, boolean>>(() =>
     Object.fromEntries(initialAchievements.map((item) => [item.id, true]))
@@ -771,6 +781,58 @@ export default function NewGameAchievementsEditor({
     setArtOpen(true);
   }
 
+  async function saveMastery(next = mastery) {
+    if (!onSaveMastery) return false;
+    if (!next.title.trim()) {
+      setMasteryNotice("Escreva o nome da Maestria antes de salvar.");
+      return false;
+    }
+    setMasteryBusy(true);
+    try {
+      const ok = await onSaveMastery({
+        title: next.title.trim(),
+        description: next.description.trim(),
+        image: next.image.trim(),
+        icon: game.finalBadge?.icon?.trim() || "💎",
+      });
+      setMasteryNotice(ok ? "✓ Maestria salva no site." : "Não foi possível salvar a Maestria. Tente de novo.");
+      return ok;
+    } finally {
+      setMasteryBusy(false);
+    }
+  }
+
+  async function sendMasteryImage(file: File | undefined) {
+    if (!file || masteryBusy) return;
+    if (file.size > 4 * 1024 * 1024) {
+      setMasteryNotice(`A imagem tem ${(file.size / 1024 / 1024).toFixed(2)} MB; o limite é 4 MB.`);
+      return;
+    }
+    setMasteryBusy(true);
+    setMasteryNotice("Enviando a imagem da Maestria…");
+    let image = "";
+    try {
+      const form = new FormData();
+      form.append("gameSlug", game.slug);
+      form.append("file", file);
+      const response = await fetch("/api/admin/final-mastery-image", { method: "POST", body: form });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok || typeof payload?.image !== "string") {
+        setMasteryNotice(response.status === 413 ? "A imagem passa do limite da Vercel; reduza o tamanho." : payload?.error || "Não foi possível enviar a imagem.");
+        return;
+      }
+      image = payload.image;
+    } catch {
+      setMasteryNotice("Não foi possível enviar a imagem. Tente de novo.");
+      return;
+    } finally {
+      setMasteryBusy(false);
+    }
+    const next = { ...mastery, image };
+    setMastery(next);
+    await saveMastery(next);
+  }
+
   function closeArtUpload() {
     artUpload?.rows.forEach((row) => URL.revokeObjectURL(row.url));
     setArtUpload(null);
@@ -1032,6 +1094,30 @@ export default function NewGameAchievementsEditor({
               ? "Nenhuma conquista cadastrada."
               : `${artParts.reduce((sum, part) => sum + part.done, 0)} de ${achievements.length} com arte · ${artParts.length} ${artParts.length === 1 ? "parte" : "partes"}${artNext ? ` · próxima: parte ${artNext.index}` : " · tudo pronto ✓"}`}
           </p>
+          {onSaveMastery && (
+            <div className="mt-3 rounded-xl border border-red-400/30 bg-red-500/[0.05] p-3">
+              <div className="flex flex-wrap items-start gap-3">
+                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black/40">
+                  {mastery.image ? <img src={mastery.image} alt="" className="h-full w-full object-cover" /> : <span className="text-2xl opacity-55">💎</span>}
+                </div>
+                <div className="min-w-0 flex-1 space-y-2">
+                  <p className="text-[9px] font-black uppercase tracking-[0.16em] text-red-200/80">Maestria Final</p>
+                  <input value={mastery.title} onChange={(event) => setMastery({ ...mastery, title: event.target.value })} placeholder="Nome da Maestria" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-red-400/40" />
+                  <textarea value={mastery.description} onChange={(event) => setMastery({ ...mastery, description: event.target.value })} rows={2} placeholder="Descrição da Maestria" className="w-full resize-y rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold leading-relaxed text-white outline-none placeholder:text-white/20 focus:border-red-400/40" />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className={"cursor-pointer rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[11px] font-black text-emerald-100" + (masteryBusy ? " pointer-events-none opacity-50" : "")}>
+                      ⬆ Enviar imagem da Maestria
+                      <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => { void sendMasteryImage(event.target.files?.[0]); event.target.value = ""; }} />
+                    </label>
+                    <button type="button" disabled={masteryBusy} onClick={() => void saveMastery()} className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[11px] font-black text-red-100 disabled:opacity-50">
+                      {masteryBusy ? "Salvando…" : "Salvar Maestria"}
+                    </button>
+                    {masteryNotice && <span className="text-[10px] font-bold text-white/60">{masteryNotice}</span>}
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
           <div className="mt-3 space-y-2">
             {artParts.map((part) => {
               const complete = part.done === part.items.length;
