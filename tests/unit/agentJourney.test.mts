@@ -220,3 +220,49 @@ test("site: POST /api/agent/journey — token, jogo existente, só conquistas do
   await call({ gameSlug: "legado", firstJourney: fj });
   assert.deepEqual(reviews.get("legado"), { __firstJourney: fj, value: "texto antigo" }, "review antigo em texto é preservado em value (regra do Admin)");
 });
+
+test("site: envio da Jornada junta com o que está no site e, ao zerar, calcula o EP como o Admin", async () => {
+  const reviews = new Map<string, unknown>([["mhw", { nota: 9, __firstJourney: {
+    status: "in_progress", startedAt: "2026-12-01", achievementIds: ["a1"],
+    achievementMeta: { a1: { episode: "EP 1", date: "2026-12-01" }, "mhw-final-mastery": { date: "2026-12-20" }, extra: { episode: "EP 9" } },
+  } }]]);
+  const store: SiteJourneyStore = {
+    getReview: async (slug) => (reviews.has(slug) ? { review: reviews.get(slug) } : undefined),
+    achievementIds: async () => new Set(["a1", "a2", "a3"]),
+    setReview: async (slug, review) => { reviews.set(slug, review); },
+    finishInputs: async () => ({
+      achievements: [
+        { key: "a1", title: "A1", status: "completed", earnedAt: "2026-12-01T22:00:00Z" },
+        { key: "a2", title: "A2", status: "completed", earnedAt: "2026-12-05T22:00:00Z" },
+        { key: "a3", title: "A3", status: "locked", earnedAt: null },
+      ],
+      playDays: ["2026-12-01", "2026-12-05"],
+      lives: [{ date: "2026-12-05", number: 7, url: "https://youtube.com/watch?v=7", title: "MHW DIA 7", publishedAt: "2026-12-05T21:00:00Z" }],
+    }),
+  };
+  const call = (firstJourney: unknown) =>
+    handleAgentJourney(new Request("http://site/api/agent/journey", { method: "POST", headers: { authorization: `Bearer ${TOKEN}` }, body: JSON.stringify({ gameSlug: "mhw", firstJourney }) }), { store, expectedToken: TOKEN });
+
+  // Em andamento: só a lista do app; o resto do site fica.
+  assert.equal((await (await call({ status: "in_progress", achievementIds: ["a1", "a2"], achievementMeta: { a2: { date: "2026-12-05" } } })).json()).result, "updated");
+  const mid = (reviews.get("mhw") as { __firstJourney: Record<string, any> }).__firstJourney;
+  assert.equal(mid.startedAt, "2026-12-01", "início da Jornada mantido");
+  assert.deepEqual(mid.achievementIds, ["a1", "a2"]);
+  assert.deepEqual(mid.achievementMeta["mhw-final-mastery"], { date: "2026-12-20" }, "Maestria Final mantida");
+  assert.deepEqual(mid.achievementMeta.extra, { episode: "EP 9" }, "anotação do Admin mantida");
+  assert.deepEqual(mid.achievementMeta.a1, { episode: "EP 1", date: "2026-12-01" }, "o que não veio fica");
+
+  // Zerou: mesmo cálculo do Admin — EP pela live do dia, o anotado à mão fica.
+  assert.equal((await (await call({ status: "completed", achievementIds: ["a1", "a2"], achievementMeta: {} })).json()).result, "updated");
+  const done = (reviews.get("mhw") as { nota: number; __firstJourney: Record<string, any> });
+  assert.equal(done.nota, 9);
+  assert.equal(done.__firstJourney.status, "completed");
+  assert.ok(done.__firstJourney.completedAt);
+  assert.equal(done.__firstJourney.startedAt, "2026-12-01");
+  assert.equal(done.__firstJourney.achievementMeta.a1.episode, "EP 1", "EP anotado à mão mantido");
+  assert.equal(done.__firstJourney.achievementMeta.a2.episode, "EP 7", "EP pela live do dia");
+  assert.equal(done.__firstJourney.achievementMeta.a2.liveUrl, "https://youtube.com/watch?v=7");
+  assert.deepEqual(done.__firstJourney.achievementMeta["mhw-final-mastery"], { date: "2026-12-20" });
+  // Reenvio igual depois de zerar não grava de novo.
+  assert.equal((await (await call({ status: "completed", achievementIds: ["a1", "a2"], achievementMeta: {} })).json()).result, "unchanged");
+});

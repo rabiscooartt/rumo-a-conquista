@@ -1,7 +1,7 @@
 // Jornada de Estreia em andamento: desbloqueios do agente escondidos do público até o jogo ser zerado.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { journeyHidesProgress, publicProgress } from "../../lib/achievements/journeyPrivacy.ts";
+import { journeyHidesProgress, publicProgress, publicReview } from "../../lib/achievements/journeyPrivacy.ts";
 import { SiteAchievementsCache } from "../../agent/src/modules/achievements/siteAchievements.ts";
 
 test("só a Jornada em andamento esconde o progresso", () => {
@@ -38,4 +38,14 @@ test("o agente lê o catálogo com o token (para ver a Jornada em andamento) e s
   await make(() => "").ensureFresh(true);
   await make().ensureFresh(true);
   assert.deepEqual(seen, ["Bearer segredo-do-agente", null, null]);
+});
+
+test("público: Jornada em andamento sem lista de conquistas nem EP/data; concluída aparece inteira", () => {
+  const review = { nota: 9, __youtubePlaylistUrl: "https://x", __firstJourney: { status: "in_progress", startedAt: "2026-12-01", achievementIds: ["a1"], achievementMeta: { a1: { episode: "EP 2" } } } };
+  assert.deepEqual(publicReview(review), { nota: 9, __youtubePlaylistUrl: "https://x", __firstJourney: { status: "in_progress", startedAt: "2026-12-01" } });
+  assert.deepEqual(review.__firstJourney.achievementIds, ["a1"], "não altera o original (Admin e agente)");
+  const done = { __firstJourney: { status: "completed", achievementIds: ["a1"], achievementMeta: { a1: { episode: "EP 2" } } } };
+  assert.equal(publicReview(done), done);
+  assert.equal(publicReview(null), null);
+  assert.equal(publicReview("texto"), "texto");
 });

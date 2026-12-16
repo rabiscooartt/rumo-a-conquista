@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { games as legacyGames } from "@/data/games";
-import { journeyHidesProgress, publicProgress } from "@/lib/achievements/journeyPrivacy";
+import { journeyHidesProgress, publicProgress, publicReview } from "@/lib/achievements/journeyPrivacy";
 
 const OWNER_KEY = "default";
 
@@ -321,8 +321,9 @@ export async function GET(request: NextRequest) {
           finalBadge: game.final_badge ?? undefined,
           emblem: game.emblem ?? undefined,
           trophies: game.trophies ?? undefined,
-          review: effectiveReview ?? undefined,
-          firstJourney: extractFirstJourney(effectiveReview),
+          // Jornada em andamento: sem a lista de conquistas nem EP/data de cada uma.
+          review: publicReview(effectiveReview) ?? undefined,
+          firstJourney: extractFirstJourney(publicReview(effectiveReview)),
           youtubePlaylistUrl: extractYoutubePlaylistUrl(effectiveReview),
           youtubeFirstLiveUrl: extractYoutubeFirstLiveUrl(effectiveReview),
           youtubeFirstLiveEpisode: extractYoutubeFirstLiveEpisode(effectiveReview),

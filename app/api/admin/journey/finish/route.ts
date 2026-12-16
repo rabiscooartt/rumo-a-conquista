@@ -2,68 +2,31 @@ import { NextResponse } from "next/server";
 import { rejectUnlessAdmin } from "@/lib/admin-guard";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { invalidatePublicGameData } from "@/lib/publicDataCache";
-import { planJourneyFinish, type FinishAchievement } from "@/lib/journey/finish";
-import { gameLives, type GameLive } from "@/lib/achievements/liveEpisodes";
-import { loadChannelUploads } from "@/lib/youtubeUploads";
+import { planJourneyFinish } from "@/lib/journey/finish";
+import { loadJourneyFinishInputs } from "@/lib/journey/finishInputs";
 
 // Jornada de Estreia no Admin:
 //  GET  ?slug=  → prévia: dias de jogo, EP de cada conquista já feita e o próximo EP (etapa 3).
 //  POST {slug}  → "Zerei o jogo": conclui a Jornada e grava EP e data de cada conquista feita nela
 //                 (etapa 4). O que foi anotado à mão é mantido.
-const OWNER_KEY = "default";
 const SLUG = /^[a-z0-9][a-z0-9-]{0,99}$/;
-
-type ProgressRow = { owner_key: string; status: string | null; earned_at: string | null };
-type AchievementRow = { id: string; legacy_id: string | null; title: string | null; achievement_progress: ProgressRow[] | null };
 
 async function loadPlan(slug: string) {
   const client = createAdminSupabaseClient();
-  const [game, achievements, playDays, entries] = await Promise.all([
-    client.from("games").select("slug, title, review, is_deleted").eq("slug", slug).maybeSingle(),
-    client
-      .from("achievements")
-      .select("id, legacy_id, title, achievement_progress(owner_key, status, earned_at)")
-      .eq("game_slug", slug)
-      .order("sort_order", { ascending: true }),
-    client.from("game_play_days").select("play_date").eq("game_slug", slug),
-    // Os dias do mapa de atividade (registros de jogo) também são dias de jogo.
-    client.from("journey_entries").select("date").eq("gameSlug", slug).not("date", "is", null),
-  ]);
+  const game = await client.from("games").select("slug, title, review, is_deleted").eq("slug", slug).maybeSingle();
   if (game.error) throw game.error;
-  if (achievements.error) throw achievements.error;
-  if (playDays.error) throw playDays.error;
-  if (entries.error) throw entries.error;
   if (!game.data || game.data.is_deleted === true) return { client, plan: null, review: null, livesError: null };
 
-  const list: FinishAchievement[] = ((achievements.data ?? []) as unknown as AchievementRow[]).map((row) => {
-    const progress = (row.achievement_progress ?? []).find((item) => item.owner_key === OWNER_KEY);
-    return {
-      key: String(row.legacy_id || row.id).trim(),
-      title: String(row.title ?? "").trim(),
-      status: String(progress?.status ?? "locked"),
-      earnedAt: progress?.earned_at ?? null,
-    };
-  });
-  // EP pelas lives do YouTube ("DIA 12", "EP 12" no título). Sem YouTube, vale a contagem de dias.
-  let lives: GameLive[] = [];
-  let livesError: string | null = null;
-  try {
-    lives = gameLives(await loadChannelUploads(), String(game.data.title ?? ""));
-  } catch (error) {
-    livesError = error instanceof Error ? error.message : "YouTube indisponível";
-    console.warn("[Jornada] lives do YouTube:", livesError);
-  }
+  // Mesmo carregador do aplicativo (/api/agent/journey): um cálculo de EP só.
+  const inputs = await loadJourneyFinishInputs(client, slug, String(game.data.title ?? ""));
   const plan = planJourneyFinish({
     review: game.data.review,
-    achievements: list,
-    playDays: [
-      ...(playDays.data ?? []).map((row) => String(row.play_date)),
-      ...(entries.data ?? []).map((row) => String(row.date)),
-    ],
-    lives,
+    achievements: inputs.achievements,
+    playDays: inputs.playDays,
+    lives: inputs.lives,
     now: new Date(),
   });
-  return { client, plan, review: game.data.review as unknown, livesError };
+  return { client, plan, review: game.data.review as unknown, livesError: inputs.livesError };
 }
 
 function journeyStatus(review: unknown) {

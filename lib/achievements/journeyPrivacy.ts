@@ -19,3 +19,17 @@ export function publicProgress<P extends { status?: string | null; earned_at?: s
   if (!hide || !progress) return progress;
   return { ...progress, status: "locked", earned_at: null };
 }
+
+/**
+ * Review como o público deve ver: com a Jornada em andamento, sem a lista de conquistas
+ * e sem EP/data/link de cada uma (isso entrega o que já foi feito antes de zerar).
+ * Status, início e o resto do review continuam. O Admin e o agente (Bearer) leem o original.
+ */
+export function publicReview<R>(review: R): R {
+  if (!journeyHidesProgress(review)) return review;
+  const record = review as unknown as Record<string, unknown>;
+  const journey = { ...(record.__firstJourney as Record<string, unknown>) };
+  delete journey.achievementIds;
+  delete journey.achievementMeta;
+  return { ...record, __firstJourney: journey } as unknown as R;
+}

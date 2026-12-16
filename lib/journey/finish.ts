@@ -51,8 +51,10 @@ export function planJourneyFinish(input: {
   // Feitas na Jornada: as concluídas (captadas pelo agente ou marcadas no Admin) e as já anotadas
   // na Jornada (caderno do app, Admin), mesmo sem o progresso concluído.
   const previousIds = Array.isArray(journey.achievementIds) ? journey.achievementIds.map((id) => String(id).trim()).filter(Boolean) : [];
-  const annotated = new Set([...previousIds, ...Object.keys(meta)]);
   const byKey = new Map(input.achievements.map((item) => [item.key, item]));
+  // Anotação só conta se for de uma conquista do jogo: a data da Maestria Final
+  // (<slug>-final-mastery) e chaves que não são conquistas não viram conquista da Jornada.
+  const annotated = new Set([...previousIds, ...Object.keys(meta).filter((key) => byKey.has(key))]);
   const completed: FinishAchievement[] = [
     ...input.achievements.filter((item) => item.key.trim() && (item.status === "completed" || annotated.has(item.key))),
     ...[...annotated].filter((key) => !byKey.has(key)).map((key) => ({ key, title: key, status: "completed", earnedAt: null })),

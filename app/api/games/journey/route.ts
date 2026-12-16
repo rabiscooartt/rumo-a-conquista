@@ -1,5 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
+import { publicReview } from "@/lib/achievements/journeyPrivacy";
+import { MIN_TOKEN_LENGTH, tokensMatch } from "@/lib/agentSync/achievementUnlock";
+
+/** O agente (Bearer AGENT_SYNC_TOKEN) vê a Jornada em andamento inteira; o público, não. */
+function isAgentRequest(request: NextRequest) {
+  const expected = process.env.AGENT_SYNC_TOKEN;
+  if (!expected || expected.length < MIN_TOKEN_LENGTH) return false;
+  const header = request.headers.get("authorization") ?? "";
+  const token = header.startsWith("Bearer ") ? header.slice(7).trim() : "";
+  return Boolean(token) && tokensMatch(token, expected);
+}
 
 type FirstJourneyAchievementMeta = {
   episode?: string;
@@ -112,7 +123,9 @@ export async function GET(request: NextRequest) {
     return NextResponse.json(
       {
         ok: true,
-        firstJourney: extractFirstJourney(data?.review),
+        firstJourney: extractFirstJourney(
+          isAgentRequest(request) ? data?.review : publicReview(data?.review)
+        ),
       },
       {
         headers: {

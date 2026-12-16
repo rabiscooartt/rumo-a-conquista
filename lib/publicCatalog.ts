@@ -1,7 +1,7 @@
 import "server-only";
 
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
-import { journeyHidesProgress, publicProgress } from "@/lib/achievements/journeyPrivacy";
+import { journeyHidesProgress, publicProgress, publicReview } from "@/lib/achievements/journeyPrivacy";
 import { loadBacklogOrders } from "@/lib/backlogOrder";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 
@@ -61,7 +61,7 @@ async function loadAchievementsBySlug(
   const { data, error } = await client
     .from("achievements")
     .select(
-      "game_slug, id, legacy_id, title, description, trophy, rank, image, source, external_id, official_image, sort_order, is_custom, is_hidden, is_online, is_secret, achievement_progress(status, earned_at, rank_override, image_override)"
+      "game_slug, id, legacy_id, title, description, trophy, rank, image, source, external_id, official_image, sort_order, is_custom, is_hidden, is_online, is_secret, is_missable, achievement_progress(status, earned_at, rank_override, image_override)"
     )
     .in("game_slug", slugs)
     .eq("achievement_progress.owner_key", OWNER_KEY)
@@ -107,7 +107,10 @@ export async function loadPublicCatalog({
 
   const backlogOrders = await loadBacklogOrders(client);
 
-  const games = (data ?? []).map((game) => ({
+  const games = (data ?? []).map((row) => {
+    // Público: Jornada em andamento sem a lista de conquistas nem EP/data. O agente (Bearer) vê tudo.
+    const game = revealJourneyProgress ? row : { ...row, review: publicReview(row.review) };
+    return {
     slug: game.slug,
     title: game.title,
     subtitle: game.subtitle ?? "",
@@ -140,7 +143,8 @@ export async function loadPublicCatalog({
     updatedAt: game.updated_at ?? undefined,
     isHidden: false,
     isDeleted: false,
-  }));
+  };
+  });
 
   const achievementsBySlug = includeAchievements
     ? await loadAchievementsBySlug(

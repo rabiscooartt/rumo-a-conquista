@@ -53,8 +53,10 @@ export function journeyModule(options: { fetchImpl?: typeof fetch; now?: () => n
         if (hit && now() - hit.at < SITE_STATE_TTL_MS) return hit.value;
         let value: unknown = null;
         try {
+          // Com o token, o site mostra a Jornada em andamento inteira (o público não vê a lista).
+          const token = ctx.config.site.agentToken;
           const r = await fetchImpl(`${ctx.config.site.url}/api/games/journey?slug=${encodeURIComponent(slug)}`, {
-            headers: { "user-agent": USER_AGENT },
+            headers: { "user-agent": USER_AGENT, ...(token ? { authorization: `Bearer ${token}` } : {}) },
             signal: AbortSignal.timeout(10_000),
           });
           const body = (await r.json().catch(() => ({}))) as { firstJourney?: { status?: string; achievementIds?: string[] } };
