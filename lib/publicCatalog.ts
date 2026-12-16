@@ -61,7 +61,7 @@ async function loadAchievementsBySlug(
   const { data, error } = await client
     .from("achievements")
     .select(
-      "game_slug, id, legacy_id, title, description, trophy, rank, image, source, external_id, official_image, sort_order, is_custom, is_hidden, is_online, is_secret, is_missable, achievement_progress(status, earned_at, rank_override, image_override)"
+      "game_slug, id, legacy_id, title, description, trophy, rank, image, source, external_id, official_image, sort_order, is_custom, is_hidden, is_online, is_secret, is_missable, achievement_progress(status, earned_at, rank_override, image_override, episode, live_url)"
     )
     .in("game_slug", slugs)
     .eq("achievement_progress.owner_key", OWNER_KEY)

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { games as legacyGames } from "@/data/games";
 import { journeyHidesProgress, publicProgress, publicReview } from "@/lib/achievements/journeyPrivacy";
+import { progressEpisodeFields } from "@/lib/achievements/progressEpisodes";
 
 const OWNER_KEY = "default";
 
@@ -29,6 +30,8 @@ type DatabaseAchievementProgressRow = {
   earned_at: string | null;
   rank_override: string | null;
   image_override: string | null;
+  episode?: string | null;
+  live_url?: string | null;
 };
 
 type DatabaseAchievementWithProgressRow = DatabaseAchievementRow & {
@@ -128,6 +131,7 @@ function normalizeAchievement(
     difficulty: progress?.rank_override ?? achievement.rank,
     status: progress?.status ?? "locked",
     earnedDate: progress?.earned_at ?? "",
+    ...progressEpisodeFields(progress),
     image: progress?.image_override || achievement.image || "",
     isCustom: achievement.is_custom,
     isHidden: achievement.is_hidden,
@@ -200,7 +204,7 @@ export async function GET(request: NextRequest) {
       client
         .from("achievements")
         .select(
-          "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, source, external_id, official_image, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override)"
+          "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, source, external_id, official_image, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override, episode, live_url)"
         )
         .eq("game_slug", slug)
         .eq("is_hidden", false)

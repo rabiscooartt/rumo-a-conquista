@@ -47,6 +47,12 @@ export interface AchievementSyncStore {
   getProgress(achievementId: string): Promise<ProgressRow | null>;
   /** Marca como concluída só se ainda não estiver; retorna false se outra gravação venceu a corrida. */
   completeProgress(achievementId: string, earnedAt: string | null, hadRow: boolean): Promise<boolean>;
+  /**
+   * EP e link da live do dia (conquista fora da Jornada), gravados na linha de progresso.
+   * Opcional e sem bloquear: se falhar, a conquista continua desbloqueada sem EP.
+   * Retorna o EP gravado, ou null (conquista da Jornada, sem live no dia ou já com EP).
+   */
+  recordLiveEpisode?(achievement: AchievementRow, earnedAt: string | null): Promise<{ episode: string; liveUrl: string } | null>;
 }
 
 export type SyncDeps = {
@@ -237,9 +243,17 @@ export async function handleAgentAchievementUnlock(request: Request, deps: SyncD
       }
       return json(503, "temporarily_unavailable", { error: "Gravação não confirmada; tente novamente." });
     }
+    let live: { episode: string; liveUrl: string } | null = null;
+    if (store.recordLiveEpisode) {
+      try {
+        live = await store.recordLiveEpisode(achievement, earnedAt);
+      } catch (error) {
+        log("EP da live não gravado", { ...summary, error: error instanceof Error ? error.message : String(error) });
+      }
+    }
     deps.invalidate?.();
-    log("Conquista desbloqueada pelo agente", { ...summary, provider: req.provider, externalId: req.externalId, eventId: req.eventId });
-    return json(200, "unlocked", { achievement: summary, earnedAt, eventId: req.eventId });
+    log("Conquista desbloqueada pelo agente", { ...summary, provider: req.provider, externalId: req.externalId, eventId: req.eventId, episode: live?.episode });
+    return json(200, "unlocked", { achievement: summary, earnedAt, eventId: req.eventId, ...(live ? { episode: live.episode, liveUrl: live.liveUrl } : {}) });
   } catch (error) {
     log("Falha ao sincronizar conquista do agente", { error: error instanceof Error ? error.message : String(error) });
     return json(503, "temporarily_unavailable", { error: "Banco de dados indisponível no momento; tente novamente." });

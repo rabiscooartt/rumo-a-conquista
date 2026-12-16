@@ -7,6 +7,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { SiteGame } from "@/lib/useSiteGames";
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
 import { journeyHidesProgress, publicProgress, publicReview } from "@/lib/achievements/journeyPrivacy";
+import { progressEpisodeFields } from "@/lib/achievements/progressEpisodes";
 import { loadChannelPlaylists } from "@/lib/youtubeUploads";
 import { findPlaylistForGame } from "@/lib/youtubePlaylistMatch";
 
@@ -19,6 +20,8 @@ type AchievementProgressRow = {
   earned_at: string | null;
   rank_override: string | null;
   image_override: string | null;
+  episode?: string | null;
+  live_url?: string | null;
 };
 
 type AchievementRow = {
@@ -97,6 +100,7 @@ function normalizeAchievement(
     difficulty: progress?.rank_override ?? achievement.rank,
     status: progress?.status ?? "locked",
     earnedDate: progress?.earned_at ?? "",
+    ...progressEpisodeFields(progress),
     image: progress?.image_override || achievement.image || "",
     isCustom: achievement.is_custom,
     isHidden: achievement.is_hidden,
@@ -149,7 +153,7 @@ async function loadPublicGamePageUncached(slug: string): Promise<SiteGame | null
     client
       .from("achievements")
       .select(
-        "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, source, external_id, official_image, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override)"
+        "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, source, external_id, official_image, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override, episode, live_url)"
       )
       .eq("game_slug", normalizedSlug)
       .eq("is_hidden", false)
