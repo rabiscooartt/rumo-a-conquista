@@ -352,7 +352,11 @@ export const MARKS_JS = `"use strict";
     const sending = state.marks.some((m) => m.sync && m.sync.status !== "completed" && m.sync.status !== "failed");
     clearTimeout(poll);
     if (sending) poll = setTimeout(() => load(false), 2000);
+    // O envio terminou: busca o catálogo do site de novo, para o progresso e os números baterem com o site.
+    else if (wasSending && !refresh) { wasSending = false; return load(true); }
+    wasSending = sending;
   }
+  let wasSending = false;
 
   function markOf(id) { return state.marks.find((m) => m.achievementId === id) || null; }
   function stateOf(a) {
@@ -366,7 +370,8 @@ export const MARKS_JS = `"use strict";
     const game = state.games.find((g) => g.slug === slug);
     $("current").hidden = !game; $("no-game").hidden = !!game; $("ach-panel").hidden = !game;
     const list = state.achievements || [];
-    const done = list.filter((a) => a.completed).length;
+    // Concluídas = as do site mais as que você publicou e o site já confirmou (antes de o catálogo renovar).
+    const done = list.filter((a) => stateOf(a) === "done").length;
     $("st-site").textContent = game ? done + "/" + list.length : "—";
     $("st-marked").textContent = String(state.marks.filter((m) => !m.publishedAt).length);
     $("st-pending").textContent = String(state.drafts.length);
@@ -558,6 +563,7 @@ export const MARKS_JS = `"use strict";
       const r = await post("./publish", {});
       say($("msg"), "ok", r.published.length + (r.published.length === 1 ? " conquista na fila" : " conquistas na fila") + " de envio ao site. Cada uma mostra ✓ Publicada quando o site confirmar.");
       $("sheet").hidden = true;
+      wasSending = true; // ao terminar o envio, a tela busca o catálogo do site de novo
       await load(false);
     } catch (e) { say($("review-msg"), "error", e.message); }
     resetPublish();
