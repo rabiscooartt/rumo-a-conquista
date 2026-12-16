@@ -7,6 +7,8 @@ import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { SiteGame } from "@/lib/useSiteGames";
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
 import { journeyHidesProgress, publicProgress } from "@/lib/achievements/journeyPrivacy";
+import { loadChannelPlaylists } from "@/lib/youtubeUploads";
+import { findPlaylistForGame } from "@/lib/youtubePlaylistMatch";
 
 const OWNER_KEY = "default";
 
@@ -235,7 +237,9 @@ async function loadPublicGamePageUncached(slug: string): Promise<SiteGame | null
       : undefined,
     review: effectiveReview,
     firstJourney: extractFirstJourney(effectiveReview),
-    youtubePlaylistUrl: reviewText(effectiveReview, "__youtubePlaylistUrl"),
+    youtubePlaylistUrl:
+      reviewText(effectiveReview, "__youtubePlaylistUrl") ||
+      (await findChannelPlaylistUrl(readText(game.title))),
     youtubeFirstLiveUrl: reviewText(effectiveReview, "__youtubeFirstLiveUrl"),
     youtubeFirstLiveEpisode: reviewText(effectiveReview, "__youtubeFirstLiveEpisode"),
     manualTotalPlayedMinutes:
@@ -246,6 +250,15 @@ async function loadPublicGamePageUncached(slug: string): Promise<SiteGame | null
     achievementsList,
     achievementsSource: rows.length > 0 ? "supabase" : "base",
   } as SiteGame;
+}
+
+/** Sem link salvo no Admin: a playlist do canal com o nome do jogo. Falha do YouTube não derruba a página. */
+async function findChannelPlaylistUrl(gameTitle: string) {
+  try {
+    return findPlaylistForGame(gameTitle, await loadChannelPlaylists()) ?? "";
+  } catch {
+    return "";
+  }
 }
 
 const getCachedPublicGamePage = unstable_cache(
