@@ -19,6 +19,8 @@ export type SiteAchievement = {
   isOnline?: boolean;
   /** Conquista secreta: no modo sem spoiler, o nome não aparece no alerta. */
   isSecret?: boolean;
+  /** Perdível: some se o jogador avançar sem fazê-la (marcada no Admin). */
+  isMissable?: boolean;
 };
 
 /** Versão em que o jogo é jogado (Parte D). */
@@ -166,6 +168,7 @@ export class SiteAchievementsCache {
               externalId: text(row.external_id),
               isOnline: row.is_online === true,
               isSecret: row.is_secret === true,
+              isMissable: row.is_missable === true,
             };
           })
           .filter((a) => a.title);

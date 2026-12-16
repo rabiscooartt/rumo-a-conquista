@@ -6,7 +6,7 @@ import { HOME_CATALOG_CACHE_TAG } from "@/lib/homeInitialData";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { SiteGame } from "@/lib/useSiteGames";
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
-import { journeyHidesProgress, publicProgress } from "@/lib/achievements/journeyPrivacy";
+import { journeyHidesProgress, publicProgress, publicReview } from "@/lib/achievements/journeyPrivacy";
 import { loadChannelPlaylists } from "@/lib/youtubeUploads";
 import { findPlaylistForGame } from "@/lib/youtubePlaylistMatch";
 
@@ -235,8 +235,9 @@ async function loadPublicGamePageUncached(slug: string): Promise<SiteGame | null
     trophies: isRecord(game.trophies)
       ? (game.trophies as SiteGame["trophies"])
       : undefined,
-    review: effectiveReview,
-    firstJourney: extractFirstJourney(effectiveReview),
+    // Jornada em andamento: sem a lista de conquistas nem EP/data de cada uma.
+    review: publicReview(effectiveReview),
+    firstJourney: extractFirstJourney(publicReview(effectiveReview)),
     youtubePlaylistUrl:
       reviewText(effectiveReview, "__youtubePlaylistUrl") ||
       (await findChannelPlaylistUrl(readText(game.title))),

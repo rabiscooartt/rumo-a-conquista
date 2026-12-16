@@ -4,7 +4,14 @@
 // Supabase (a rota injeta o armazenamento), valida tudo o que chega e só substitui o campo
 // games.review.__firstJourney de um jogo que já existe. Nunca cria jogos nem conquistas, e só
 // aceita conquistas que pertencem ao jogo. Os demais campos de review ficam intactos.
+//
+// O envio JUNTA com o que já está no site, nunca substitui tudo: o início da Jornada (startedAt),
+// as anotações do Admin e a data da Maestria Final (<slug>-final-mastery) continuam. Ao chegar
+// "completed", aplica o mesmo cálculo do "Zerei o jogo" do Admin (planJourneyFinish): EP pela live
+// do dia ou pela contagem de dias, mantendo o que foi anotado à mão.
 import { AGENT_TOKEN_HEADER, MIN_TOKEN_LENGTH, tokensMatch } from "./achievementUnlock.ts";
+import { planJourneyFinish, type FinishAchievement } from "../journey/finish.ts";
+import type { GameLive } from "../achievements/liveEpisodes.ts";
 
 const MAX_BODY_BYTES = 256 * 1024;
 const MAX_ACHIEVEMENTS = 2000;
@@ -24,6 +31,8 @@ export interface JourneyStore {
   /** Identificadores das conquistas do jogo, como o catálogo os publica (legacy_id ou id). */
   achievementIds(slug: string): Promise<Set<string>>;
   setReview(slug: string, review: unknown): Promise<void>;
+  /** Conquistas com progresso, dias de jogo e lives: o cálculo de EP do "Zerei o jogo". */
+  finishInputs?(slug: string): Promise<{ achievements: FinishAchievement[]; playDays: string[]; lives: GameLive[] }>;
 }
 
 export type JourneyDeps = {
@@ -91,8 +100,34 @@ export function canonicalJson(value: unknown): string {
   return JSON.stringify(value ?? null);
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value && typeof value === "object" && !Array.isArray(value));
+}
+
+/**
+ * Junta a Jornada enviada com a que está no site. Campos do site que o aplicativo não manda
+ * (startedAt, outros) ficam; a lista de conquistas é a do aplicativo; o EP/data/link de cada
+ * conquista é juntado campo a campo (o enviado vale, o resto fica); anotações de conquistas fora
+ * da lista (registros do Admin, Maestria Final) ficam como estão.
+ */
+export function mergeFirstJourney(current: unknown, incoming: FirstJourney): Record<string, unknown> {
+  const base = isRecord(current) ? current : {};
+  const baseMeta = isRecord(base.achievementMeta) ? base.achievementMeta : {};
+  const meta: Record<string, unknown> = { ...baseMeta };
+  for (const [id, entry] of Object.entries(incoming.achievementMeta)) {
+    meta[id] = { ...(isRecord(baseMeta[id]) ? baseMeta[id] : {}), ...entry };
+  }
+  const merged: Record<string, unknown> = { ...base, status: incoming.status, achievementIds: incoming.achievementIds, achievementMeta: meta };
+  if (incoming.status === "completed") {
+    if (incoming.completedAt) merged.completedAt = incoming.completedAt;
+  } else {
+    delete merged.completedAt;
+  }
+  return merged;
+}
+
 /** Coloca a Jornada no review sem perder os outros campos (mesma regra do Admin). */
-export function withFirstJourney(review: unknown, firstJourney: FirstJourney) {
+export function withFirstJourney(review: unknown, firstJourney: Record<string, unknown> | FirstJourney) {
   if (review && typeof review === "object" && !Array.isArray(review)) {
     return { ...(review as Record<string, unknown>), __firstJourney: firstJourney };
   }
@@ -137,10 +172,17 @@ export async function handleAgentJourney(request: Request, deps: JourneyDeps): P
     const current = game.review && typeof game.review === "object" && !Array.isArray(game.review)
       ? (game.review as Record<string, unknown>).__firstJourney
       : undefined;
-    if (canonicalJson(current ?? null) === canonicalJson(firstJourney)) {
+    let next = mergeFirstJourney(current, firstJourney);
+    if (firstJourney.status === "completed" && store.finishInputs) {
+      // Mesmo cálculo do "Zerei o jogo" do Admin: EP pela live ou pelos dias; o anotado fica.
+      const inputs = await store.finishInputs(gameSlug);
+      const plan = planJourneyFinish({ review: withFirstJourney(game.review, next), ...inputs, now: new Date() });
+      next = { ...next, ...plan.firstJourney };
+    }
+    if (canonicalJson(current ?? null) === canonicalJson(next)) {
       return json(200, { ok: true, result: "unchanged", gameSlug });
     }
-    await store.setReview(gameSlug, withFirstJourney(game.review, firstJourney));
+    await store.setReview(gameSlug, withFirstJourney(game.review, next));
     deps.invalidate?.();
     log("Jornada de Estreia atualizada pelo aplicativo", { gameSlug, status: firstJourney.status, conquistas: firstJourney.achievementIds.length });
     return json(200, { ok: true, result: "updated", gameSlug });

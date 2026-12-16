@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { AchievementRow, AchievementSyncStore, ProgressRow } from "@/lib/agentSync/achievementUnlock";
 import type { GameVersionStore } from "@/lib/agentSync/gameVersion";
 import type { JourneyStore } from "@/lib/agentSync/journey";
+import { loadJourneyFinishInputs } from "@/lib/journey/finishInputs";
 import type { PlayDayStore } from "@/lib/agentSync/playDay";
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
 
@@ -104,7 +105,7 @@ export function supabaseGameVersionStore(): GameVersionStore {
   };
 }
 
-/** Jornada de Estreia enviada pelo aplicativo: só lê e substitui games.review.__firstJourney. */
+/** Jornada de Estreia enviada pelo aplicativo: lê e grava games.review.__firstJourney (juntando). */
 export function supabaseJourneyStore(): JourneyStore {
   const client = createAdminSupabaseClient();
   return {
@@ -128,6 +129,12 @@ export function supabaseJourneyStore(): JourneyStore {
     async setReview(slug, review) {
       const { error } = await client.from("games").update({ review }).eq("slug", slug);
       if (error) throw error;
+    },
+    async finishInputs(slug) {
+      const { data, error } = await client.from("games").select("title").eq("slug", slug).maybeSingle();
+      if (error) throw error;
+      const { achievements, playDays, lives } = await loadJourneyFinishInputs(client, slug, String((data as { title?: string } | null)?.title ?? ""));
+      return { achievements, playDays, lives };
     },
   };
 }
