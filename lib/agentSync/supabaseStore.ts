@@ -156,10 +156,21 @@ export function supabaseJourneyStore(): JourneyStore {
       if (error) throw error;
     },
     async finishInputs(slug) {
-      const { data, error } = await client.from("games").select("title").eq("slug", slug).maybeSingle();
+      const { data, error } = await client.from("games").select("title, achievement_version").eq("slug", slug).maybeSingle();
       if (error) throw error;
-      const { achievements, playDays, lives } = await loadJourneyFinishInputs(client, slug, String((data as { title?: string } | null)?.title ?? ""));
+      const game = data as { title?: string; achievement_version?: string } | null;
+      const { achievements, playDays, lives } = await loadJourneyFinishInputs(client, slug, String(game?.title ?? ""), game?.achievement_version);
       return { achievements, playDays, lives };
+    },
+    async setEmblemDate(slug, date) {
+      const { data, error } = await client.from("games").select("emblem").eq("slug", slug).maybeSingle();
+      if (error) throw error;
+      const emblem = (data as { emblem?: unknown } | null)?.emblem;
+      if (!emblem || typeof emblem !== "object" || Array.isArray(emblem)) return;
+      const record = emblem as Record<string, unknown>;
+      if (record.unlockedAt === date) return;
+      const { error: updateError } = await client.from("games").update({ emblem: { ...record, unlockedAt: date } }).eq("slug", slug);
+      if (updateError) throw updateError;
     },
   };
 }
