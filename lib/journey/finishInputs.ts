@@ -5,11 +5,19 @@ import type { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { FinishAchievement } from "@/lib/journey/finish";
 import { gameLives, type GameLive } from "@/lib/achievements/liveEpisodes";
 import { loadChannelUploads } from "@/lib/youtubeUploads";
+import { countsInVersion } from "@/lib/achievements/version";
 
 const OWNER_KEY = "default";
 
 type ProgressRow = { owner_key: string; status: string | null; earned_at: string | null };
-type AchievementRow = { id: string; legacy_id: string | null; title: string | null; achievement_progress: ProgressRow[] | null };
+type AchievementRow = {
+  id: string;
+  legacy_id: string | null;
+  title: string | null;
+  is_hidden: boolean | null;
+  is_online: boolean | null;
+  achievement_progress: ProgressRow[] | null;
+};
 
 export type JourneyFinishInputs = {
   achievements: FinishAchievement[];
@@ -21,12 +29,14 @@ export type JourneyFinishInputs = {
 export async function loadJourneyFinishInputs(
   client: ReturnType<typeof createAdminSupabaseClient>,
   slug: string,
-  gameTitle: string
+  gameTitle: string,
+  /** Versão do jogo: na não oficial, as online não contam para a Maestria. */
+  achievementVersion?: unknown
 ): Promise<JourneyFinishInputs> {
   const [achievements, playDays, entries] = await Promise.all([
     client
       .from("achievements")
-      .select("id, legacy_id, title, achievement_progress(owner_key, status, earned_at)")
+      .select("id, legacy_id, title, is_hidden, is_online, achievement_progress(owner_key, status, earned_at)")
       .eq("game_slug", slug)
       .order("sort_order", { ascending: true }),
     client.from("game_play_days").select("play_date").eq("game_slug", slug),
@@ -44,6 +54,7 @@ export async function loadJourneyFinishInputs(
       title: String(row.title ?? "").trim(),
       status: String(progress?.status ?? "locked"),
       earnedAt: progress?.earned_at ?? null,
+      counted: row.is_hidden !== true && countsInVersion({ isOnline: row.is_online === true }, achievementVersion),
     };
   });
   // EP pelas lives do YouTube ("DIA 12", "EP 12" no título). Sem YouTube, vale a contagem de dias.

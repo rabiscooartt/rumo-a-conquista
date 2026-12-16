@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useSiteAchievements } from "@/lib/useSiteAchievements";
 import { mergeProgressEpisodes } from "@/lib/achievements/progressEpisodes";
+import { finalMasteryDate } from "@/lib/achievements/finalMastery";
 import { homeImageSrc } from "@/lib/homeImages";
 import type { SiteAchievement } from "@/lib/achievements/types";
 import { countsInVersion, type AchievementVersion } from "@/lib/achievements/version";
@@ -1107,10 +1108,12 @@ export default function GameAchievementsPanel(
     return state?.status === "completed" || isJourneySelected;
   }).length;
 
+  // Maestria: tudo feito E a data do "Zerei o jogo" (o encerramento na live) já gravada.
   const masteryUnlocked =
     masteryConfigured &&
     countedAchievements.length > 0 &&
-    normalCompletedCount === countedAchievements.length;
+    normalCompletedCount === countedAchievements.length &&
+    Boolean(finalMasteryDate(gameSlug, rawAchievementMeta));
 
   const masteryEntry = useMemo<AchievementInput | null>(() => {
     if (!masteryConfigured) return null;

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { finalMasteryDate } from "@/lib/achievements/finalMastery";
 import Link from "next/link";
 import Navbar from "@/components/Navbar";
 import StarRating from "@/components/StarRating";
@@ -505,12 +506,14 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
     game.finalBadge?.image ||
     game.finalBadge?.description
   );
+  // Maestria: jogo finalizado E a data do "Zerei o jogo" já gravada.
   const masteryUnlocked =
     masteryConfigured &&
     (
       normalizeStatus(game.status) === "completed" ||
       clamp(game.progress) >= 100
-    );
+    ) &&
+    Boolean(finalMasteryDate(slug, resolvedFirstJourney?.achievementMeta));
 
   return (
     <main className="min-h-screen bg-[#050505] text-white">

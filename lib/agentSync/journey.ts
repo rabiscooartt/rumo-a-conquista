@@ -8,7 +8,8 @@
 // O envio JUNTA com o que já está no site, nunca substitui tudo: o início da Jornada (startedAt),
 // as anotações do Admin e a data da Maestria Final (<slug>-final-mastery) continuam. Ao chegar
 // "completed", aplica o mesmo cálculo do "Zerei o jogo" do Admin (planJourneyFinish): EP pela live
-// do dia ou pela contagem de dias, mantendo o que foi anotado à mão.
+// do dia ou pela contagem de dias, mantendo o que foi anotado à mão. Com "masteryDate" (AAAA-MM-DD)
+// e todas as conquistas que contam feitas, também libera a Maestria Final e o Emblema nessa data.
 import { AGENT_TOKEN_HEADER, MIN_TOKEN_LENGTH, tokensMatch } from "./achievementUnlock.ts";
 import { planJourneyFinish, type FinishAchievement } from "../journey/finish.ts";
 import type { GameLive } from "../achievements/liveEpisodes.ts";
@@ -33,6 +34,8 @@ export interface JourneyStore {
   setReview(slug: string, review: unknown): Promise<void>;
   /** Conquistas com progresso, dias de jogo e lives: o cálculo de EP do "Zerei o jogo". */
   finishInputs?(slug: string): Promise<{ achievements: FinishAchievement[]; playDays: string[]; lives: GameLive[] }>;
+  /** Data da Maestria (a do "Zerei o jogo") também no Emblema. */
+  setEmblemDate?(slug: string, date: string): Promise<void>;
 }
 
 export type JourneyDeps = {
@@ -159,6 +162,10 @@ export async function handleAgentJourney(request: Request, deps: JourneyDeps): P
   if (!SLUG.test(gameSlug) || !firstJourney) {
     return json(400, { ok: false, result: "invalid", error: "Informe gameSlug e uma firstJourney válida." });
   }
+  const masteryDate = text(body.masteryDate, 10);
+  if (masteryDate && !DAY.test(masteryDate)) {
+    return json(400, { ok: false, result: "invalid", error: "masteryDate deve ser AAAA-MM-DD." });
+  }
 
   try {
     const store = typeof deps.store === "function" ? deps.store() : deps.store;
@@ -173,19 +180,31 @@ export async function handleAgentJourney(request: Request, deps: JourneyDeps): P
       ? (game.review as Record<string, unknown>).__firstJourney
       : undefined;
     let next = mergeFirstJourney(current, firstJourney);
+    let mastery: { date: string; episode: string | null; liveUrl: string | null } | null = null;
+    let masteryPending: number | undefined;
     if (firstJourney.status === "completed" && store.finishInputs) {
       // Mesmo cálculo do "Zerei o jogo" do Admin: EP pela live ou pelos dias; o anotado fica.
       const inputs = await store.finishInputs(gameSlug);
-      const plan = planJourneyFinish({ review: withFirstJourney(game.review, next), ...inputs, now: new Date() });
+      const plan = planJourneyFinish({
+        review: withFirstJourney(game.review, next),
+        ...inputs,
+        now: new Date(),
+        slug: gameSlug,
+        masteryDate: masteryDate || null,
+      });
       next = { ...next, ...plan.firstJourney };
+      mastery = plan.mastery;
+      masteryPending = plan.masteryPending;
     }
+    const extra = { ...(mastery ? { mastery } : {}), ...(masteryDate && masteryPending !== undefined ? { masteryPending } : {}) };
     if (canonicalJson(current ?? null) === canonicalJson(next)) {
-      return json(200, { ok: true, result: "unchanged", gameSlug });
+      return json(200, { ok: true, result: "unchanged", gameSlug, ...extra });
     }
     await store.setReview(gameSlug, withFirstJourney(game.review, next));
+    if (mastery && store.setEmblemDate) await store.setEmblemDate(gameSlug, mastery.date);
     deps.invalidate?.();
-    log("Jornada de Estreia atualizada pelo aplicativo", { gameSlug, status: firstJourney.status, conquistas: firstJourney.achievementIds.length });
-    return json(200, { ok: true, result: "updated", gameSlug });
+    log("Jornada de Estreia atualizada pelo aplicativo", { gameSlug, status: firstJourney.status, conquistas: firstJourney.achievementIds.length, maestria: mastery?.date });
+    return json(200, { ok: true, result: "updated", gameSlug, ...extra });
   } catch (error) {
     log("falha ao gravar a Jornada de Estreia", { gameSlug, error: (error as Error).message });
     return json(503, { ok: false, result: "temporarily_unavailable", error: "Banco indisponível no momento." });

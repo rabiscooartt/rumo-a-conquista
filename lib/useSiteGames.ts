@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { finalMasteryDate } from "@/lib/achievements/finalMastery";
 import { games as baseGames } from "@/data/games";
 import { createFocusRefreshGate } from "@/lib/focusRefreshGate";
 import {
@@ -582,7 +583,8 @@ function calculateAchievementProgress(
   fallbackProgress: unknown,
   firstJourney?: FirstJourneyState,
   hasConfiguredMastery = false,
-  achievementVersion?: AchievementVersion
+  achievementVersion?: AchievementVersion,
+  slug?: string
 ): AchievementProgressStats {
   const activeAchievements = achievementsList.filter((achievement) => {
     // Escondida no Admin não conta, como na página do jogo.
@@ -627,10 +629,12 @@ function calculateAchievementProgress(
   }).length;
 
   const normalTotal = activeAchievements.length;
+  // Maestria: tudo feito E a data do "Zerei o jogo" (o encerramento na live) já gravada.
   const masteryUnlocked =
     hasConfiguredMastery &&
     normalTotal > 0 &&
-    completedNormal === normalTotal;
+    completedNormal === normalTotal &&
+    Boolean(finalMasteryDate(slug, firstJourney?.achievementMeta));
   const total = normalTotal + (hasConfiguredMastery ? 1 : 0);
   const completed = completedNormal + (masteryUnlocked ? 1 : 0);
 
@@ -847,7 +851,8 @@ function normalizeGame(slug: string, game: Partial<SiteGame>): SiteGame {
     game.progress,
     firstJourney,
     hasConfiguredMastery,
-    game.achievementVersion
+    game.achievementVersion,
+    finalSlug
   );
 
   // Uma Jornada de Estreia ativa mantém o jogo em progresso, a menos que
