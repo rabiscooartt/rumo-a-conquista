@@ -87,6 +87,63 @@ export const CAPTURE_HTML = `<!doctype html>
     <ul class="recent" id="recent"></ul>
     <p class="empty" id="recent-empty" hidden>Nenhuma conquista captada automaticamente para este jogo ainda.</p>
   </section>
+  <section class="panel help" aria-labelledby="t-help">
+    <h2 class="panel-title" id="t-help">Ajuda · como funciona a captura</h2>
+    <p class="small">Cada sistema guarda as conquistas de um jeito diferente. Abra o do seu jogo (o do jogo escolhido já vem aberto).</p>
+
+    <details class="help-item" id="help-geral">
+      <summary>Antes de tudo: o que vale para todos</summary>
+      <ul>
+        <li><b>Quando o programa lê:</b> a cada 10 segundos enquanto o jogo está aberto, mais uma vez quando você fecha o jogo, e a cada 30 minutos para os jogos que ele já conhece.</li>
+        <li><b>Primeira leitura de um jogo:</b> o programa só anota o que já estava desbloqueado, como ponto de partida, e <b>não envia essas conquistas antigas</b> ao site. A partir daí, cada conquista nova é enviada sozinha. Exceção: as feitas na sessão em que o jogo foi lido pela primeira vez também são enviadas. Para conquistas antigas, use a aba Marcar conquistas.</li>
+        <li><b>Vínculo no site:</b> a conquista só é registrada se, no site, ela estiver ligada à Steam com o nome interno da API (ex.: <code>ACH_FALSE_KNIGHT</code>). Isso vale também para os emuladores abaixo, que usam os mesmos nomes. Conquistas criadas por você (Custom) vão pela aba Marcar conquistas.</li>
+        <li><b>Repetição:</b> a mesma conquista nunca é enviada duas vezes; ler o arquivo de novo não duplica nada.</li>
+        <li><b>Data e EP:</b> o programa envia a data em que a conquista foi feita. Quem decide o episódio é o site.</li>
+        <li><b>Nada é alterado:</b> o programa só lê arquivos. Não mexe no jogo, no save nem no emulador.</li>
+      </ul>
+    </details>
+
+    <details class="help-item" id="help-steam">
+      <summary><span class="dot dot-steam"></span>Steam (versão oficial)</summary>
+      <dl>
+        <dt>Como identificar</dt><dd>O jogo está na sua biblioteca da Steam e instalado dentro de uma pasta <code>steamapps\\common\\</code>.</dd>
+        <dt>Onde ficam os arquivos</dt><dd>Na própria Steam: <code>Steam\\appcache\\stats\\</code> — <code>UserGameStatsSchema_&lt;appid&gt;.bin</code> (lista de conquistas) e <code>UserGameStats_&lt;conta&gt;_&lt;appid&gt;.bin</code> (as suas, com o horário).</dd>
+        <dt>Configurar</dt><dd>Nada. O programa acha a pasta da Steam pelo Windows e lista os jogos instalados sozinho. Não precisa cadastrar .exe.</dd>
+        <dt>Conferir se funciona</dt><dd>Aqui na aba: "Steam · automática", "Instalado pela Steam" e a "Última leitura" com data recente depois de jogar. Em "Últimas captadas" aparece cada conquista com ✓ Enviada.</dd>
+        <dt>Limitações</dt><dd>Quem decide quando gravar esse arquivo é a Steam: a conquista pode aparecer alguns minutos depois, ou só ao fechar o jogo. Precisa jogar logado na sua conta da Steam neste PC.</dd>
+        <dt>Não captou?</dt><dd>1) Feche o jogo e espere a leitura final. 2) Veja se "Vínculo no site" mostra conquistas ligadas à Steam; se for 0, vincule no Admin do site. 3) Se ainda faltar, marque na aba Marcar conquistas.</dd>
+      </dl>
+    </details>
+
+    <details class="help-item" id="help-codex">
+      <summary><span class="dot dot-emu"></span>CODEX e RUNE</summary>
+      <dl>
+        <dt>Como identificar</dt><dd>Na pasta do jogo existe o arquivo <code>steam_emu.ini</code> com uma linha <code>AppId=</code>. CODEX e RUNE usam o mesmo formato; o programa vê qual pasta tem o arquivo mais recente.</dd>
+        <dt>Onde ficam os arquivos</dt><dd><code>C:\\Users\\Public\\Documents\\Steam\\CODEX\\&lt;appid&gt;\\achievements.ini</code> ou <code>...\\Steam\\RUNE\\&lt;appid&gt;\\achievements.ini</code>. Cada conquista é uma seção com <code>Achieved=1</code> e <code>UnlockTime=</code> (a data).</dd>
+        <dt>Configurar</dt><dd>Escolha o jogo acima, clique em <b>Procurar…</b>, selecione o .exe do jogo e depois <b>Detectar</b>. Se aparecer CODEX ou RUNE, clique em <b>Salvar e ligar a captura</b>. O programa procura o <code>steam_emu.ini</code> na pasta do .exe (e sobe de pastas como <code>bin</code> ou <code>Binaries\\Win64</code>).</dd>
+        <dt>Conferir se funciona</dt><dd>A detecção diz quantas conquistas o arquivo já tem. Depois de jogar, "Última leitura" atualiza e as novas aparecem em "Últimas captadas".</dd>
+        <dt>Limitações</dt><dd>O arquivo só passa a existir quando sai a primeira conquista. Alguns jogos têm o emulador mas não gravam conquistas nele: se você já fez conquistas e o número continua 0, desligue a captura e use a aba Marcar conquistas.</dd>
+        <dt>Não captou?</dt><dd>1) Confira se a captura está ligada (chave acima). 2) Rode a detecção de novo para ver se o número mudou. 3) Veja o "Vínculo no site". 4) Se nada mudar, marque à mão.</dd>
+      </dl>
+    </details>
+
+    <details class="help-item" id="help-goldberg">
+      <summary><span class="dot dot-emu"></span>Goldberg / GSE</summary>
+      <dl>
+        <dt>Como identificar</dt><dd>Na pasta do jogo existe uma pasta <code>steam_settings</code> e um arquivo <code>steam_appid.txt</code> (dentro dela ou ao lado) com o número do jogo.</dd>
+        <dt>Onde ficam os arquivos</dt><dd><code>%APPDATA%\\Goldberg SteamEmu Saves\\&lt;appid&gt;\\achievements.json</code> ou, nas versões novas (GSE), <code>%APPDATA%\\GSE Saves\\&lt;appid&gt;\\achievements.json</code>. Cada conquista tem <code>earned</code> e <code>earned_time</code> (a data).</dd>
+        <dt>Configurar</dt><dd>Igual ao CODEX: <b>Procurar…</b> → .exe do jogo → <b>Detectar</b> → <b>Salvar e ligar a captura</b>.</dd>
+        <dt>Conferir se funciona</dt><dd>A detecção mostra quantas conquistas já estão no arquivo; depois de jogar, confira "Última leitura" e "Últimas captadas".</dd>
+        <dt>Limitações</dt><dd>O arquivo só aparece depois da primeira conquista. Se o jogo estiver sendo gravado no momento da leitura, o programa tenta de novo na próxima. Mesmo aviso do CODEX: há jogos que não registram nada no emulador.</dd>
+        <dt>Não captou?</dt><dd>Os mesmos passos do CODEX. Se a pasta de saves for outra (versões modificadas do emulador), o programa ainda não lê: use a aba Marcar conquistas.</dd>
+      </dl>
+    </details>
+
+    <details class="help-item" id="help-none">
+      <summary><span class="dot dot-none"></span>Outros sistemas (ainda não suportados)</summary>
+      <p>Hoje o programa lê só <b>Steam oficial</b>, <b>CODEX/RUNE</b> e <b>Goldberg/GSE</b>. Outros emuladores, RetroAchievements e consoles ainda não têm captura automática: se a detecção disser "Nenhum registro local de conquistas encontrado", use a aba <b>Marcar conquistas</b> — você marca o que fez, com a data, e publica.</p>
+    </details>
+  </section>
   <div class="msg" id="msg" role="status"></div>
 </main>
 <script src="./capture.js"></script>
@@ -128,6 +185,23 @@ body { padding-bottom: 24px; }
 .recent li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; background: #0b0d12; border: 1px solid var(--line-soft); }
 .recent li b { flex: 1; min-width: 0; font-weight: 600; }
 .recent li small { color: var(--faint); font-size: 12px; white-space: nowrap; }
+.help .small { margin: 0 0 10px; }
+.help-item { border: 1px solid var(--line-soft); border-radius: 12px; background: #0b0d12; margin-top: 8px; }
+.help-item summary { cursor: pointer; padding: 11px 14px; font-weight: 700; list-style: none; display: flex; align-items: center; gap: 10px; }
+.help-item summary::-webkit-details-marker { display: none; }
+.help-item summary::after { content: "+"; margin-left: auto; color: var(--faint); font-weight: 900; }
+.help-item[open] summary::after { content: "−"; }
+.help-item[open] summary { border-bottom: 1px solid var(--line-soft); }
+.help-item ul, .help-item dl, .help-item > p { margin: 0; padding: 12px 14px 14px; font-size: 13px; color: var(--muted); line-height: 1.5; }
+.help-item ul { padding-left: 30px; display: grid; gap: 6px; }
+.help-item b { color: var(--text); }
+.help-item dl { display: grid; grid-template-columns: 150px 1fr; gap: 8px 14px; }
+.help-item dt { color: var(--faint); font: 700 10px var(--body); letter-spacing: .12em; text-transform: uppercase; padding-top: 3px; }
+.help-item dd { margin: 0; }
+.help-item code { font: 12px Consolas, monospace; color: var(--text); background: rgba(255,255,255,.05); border-radius: 4px; padding: 1px 4px; word-break: break-all; }
+.dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.dot-steam { background: var(--green); } .dot-emu { background: var(--cyan); } .dot-none { background: rgba(255,255,255,.3); }
+@media (max-width: 560px) { .help-item dl { grid-template-columns: 1fr; gap: 2px; } .help-item dd { margin-bottom: 8px; } }
 `;
 
 export const CAPTURE_JS = `"use strict";
@@ -231,6 +305,10 @@ export const CAPTURE_JS = `"use strict";
     if (kind === "none" && !emu) $("register").hidden = false;
     $("open-register").hidden = kind === "steam" || !$("register").hidden;
     $("open-register").textContent = emu ? "Cadastrar outro .exe" : "Cadastrar .exe do jogo";
+
+    // Ajuda: abre a do sistema deste jogo.
+    const helpId = kind === "steam" ? "help-steam" : emu && (emu.emulator === "codex" || emu.emulator === "rune") ? "help-codex" : emu && emu.emulator === "goldberg" ? "help-goldberg" : "help-none";
+    document.querySelectorAll(".help-item").forEach((d) => { if (d.id !== "help-geral") d.open = d.id === helpId; });
 
     // Últimas captadas.
     $("recent").replaceChildren(...c.recent.map((r) => {

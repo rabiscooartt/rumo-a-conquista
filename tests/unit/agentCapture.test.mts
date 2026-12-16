@@ -77,7 +77,10 @@ test("captura: Steam, emulador e sem captura por jogo; últimas captadas sem as 
 
   const page = await fetch(`http://127.0.0.1:${agent.controlPort}/modules/capture/`);
   assert.match(page.headers.get("content-security-policy") ?? "", /script-src 'self'/);
-  assert.match(await page.text(), /Captura automática/);
+  const html = await page.text();
+  assert.match(html, /Captura automática/);
+  // Ajuda com os caminhos reais de cada sistema suportado.
+  for (const needle of ["appcache", "UserGameStatsSchema_", "steam_emu.ini", "Documents", "CODEX", "Goldberg SteamEmu Saves", "GSE Saves", "steam_settings", "ainda não suportados"]) assert.ok(html.includes(needle), needle);
   assert.doesNotMatch(CAPTURE_JS, /innerHTML/);
 });
 
