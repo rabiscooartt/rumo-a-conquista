@@ -1,0 +1,327 @@
+/*
+ * Aba "Captura automática", servida pelo agente em /modules/capture/. Mesmo visual da aba "Marcar
+ * conquistas" (reaproveita o CSS dela). Mesma origem da API local; texto sempre via textContent.
+ * Ações pelas rotas de "Meus jogos" (/modules/library/), sem token, só da própria origem.
+ */
+import { MARKS_CSS } from "../marks/page.ts";
+
+export const CAPTURE_CSP =
+  "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https:; base-uri 'none'; form-action 'none'";
+
+export const CAPTURE_HTML = `<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rumo à Conquista — Captura automática</title>
+<link rel="stylesheet" href="./capture.css">
+</head>
+<body>
+<div class="bg" aria-hidden="true"></div>
+<nav class="topbar">
+  <div class="wordmark" aria-label="Rumo à Conquista"><span>Rumo à</span><b>Conquista</b></div>
+  <button type="button" class="ghost" id="app-settings" hidden>⚙ Configurações</button>
+</nav>
+<nav class="tabs" aria-label="Abas">
+  <a href="/modules/marks/">Marcar conquistas</a>
+  <a href="/modules/capture/" aria-current="page">Captura automática</a>
+</nav>
+
+<header class="hero">
+  <p class="eyebrow">✣ Programa do PC</p>
+  <h1>Captura automática</h1>
+  <p class="lead">Veja como cada jogo é captado sozinho, ligue ou desligue a captura e acompanhe o que foi enviado ao site.</p>
+</header>
+
+<main>
+  <section class="panel" aria-labelledby="t-game">
+    <h2 class="panel-title" id="t-game">Jogo</h2>
+    <div class="picker">
+      <input id="game-search" type="search" placeholder="Buscar jogo do catálogo do site…" autocomplete="off" aria-label="Buscar jogo" aria-controls="game-list" aria-expanded="false">
+      <ul class="game-list" id="game-list" role="listbox" hidden></ul>
+    </div>
+    <div class="current" id="current" hidden>
+      <div class="current-head">
+        <b class="current-title" id="game-title"></b>
+        <span class="tag tag-ghost" id="game-session" hidden>Jogo da sessão</span>
+      </div>
+    </div>
+    <p class="empty" id="no-game">Escolha um jogo para ver como ele é captado.</p>
+  </section>
+
+  <section class="panel" id="cap-panel" aria-labelledby="t-cap" hidden>
+    <h2 class="panel-title" id="t-cap">Como este jogo é captado</h2>
+    <div class="method" id="method">
+      <span class="method-ico" id="method-ico" aria-hidden="true"></span>
+      <div>
+        <b class="method-title" id="method-title"></b>
+        <p class="method-text" id="method-text"></p>
+      </div>
+    </div>
+    <div class="switch-row" id="switch-row" hidden>
+      <span>Captura automática</span>
+      <button type="button" class="switch" id="switch" role="switch" aria-checked="false"><i></i></button>
+    </div>
+    <dl class="facts-list" id="facts"></dl>
+    <button type="button" class="secondary" id="open-register" hidden>Cadastrar .exe do jogo</button>
+    <div class="register" id="register" hidden>
+      <p class="small">Escolha o .exe do jogo. O programa só lê a pasta (não altera nada) e descobre se há um emulador que registra conquistas.</p>
+      <div class="row">
+        <input id="exe" type="search" placeholder="Caminho do .exe (ex.: C:\\Games\\Jogo\\jogo.exe)" autocomplete="off" aria-label="Caminho do .exe">
+        <button type="button" class="secondary" id="browse" hidden>Procurar…</button>
+        <button type="button" class="secondary" id="detect">Detectar</button>
+      </div>
+      <div class="detected" id="detected" hidden>
+        <p id="detected-text"></p>
+        <button type="button" class="primary" id="save">Salvar</button>
+      </div>
+    </div>
+    <div class="msg" id="cap-msg" role="status"></div>
+  </section>
+
+  <section class="panel" id="recent-panel" aria-labelledby="t-recent" hidden>
+    <div class="panel-head">
+      <h2 class="panel-title" id="t-recent">Últimas captadas</h2>
+      <button type="button" class="ghost" id="refresh">Atualizar</button>
+    </div>
+    <ul class="recent" id="recent"></ul>
+    <p class="empty" id="recent-empty" hidden>Nenhuma conquista captada automaticamente para este jogo ainda.</p>
+  </section>
+  <div class="msg" id="msg" role="status"></div>
+</main>
+<script src="./capture.js"></script>
+</body>
+</html>
+`;
+
+export const CAPTURE_CSS =
+  MARKS_CSS +
+  `
+body { padding-bottom: 24px; }
+.method { display: flex; gap: 12px; align-items: flex-start; padding: 12px; border-radius: 12px; background: #0b0d12; border: 1px solid var(--line-soft); border-left: 3px solid var(--m, rgba(255,255,255,.2)); }
+.method[data-kind="steam"] { --m: var(--green); }
+.method[data-kind="emulator"] { --m: var(--cyan); }
+.method[data-kind="off"] { --m: rgba(255,255,255,.25); }
+.method[data-kind="none"] { --m: var(--red); }
+.method-ico { width: 38px; height: 38px; flex: none; display: grid; place-items: center; border-radius: 10px; font-size: 18px; font-weight: 900;
+  color: var(--m); background: rgba(255,255,255,.03); border: 1px solid var(--line); }
+.method-title { display: block; font-family: var(--display); font-stretch: condensed; font-variation-settings: "wdth" 75; font-size: 22px; font-weight: 700; line-height: 1.05; letter-spacing: .01em; }
+.method-text { margin: 4px 0 0; color: var(--muted); font-size: 13px; }
+.switch-row { display: flex; align-items: center; justify-content: space-between; margin-top: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line-soft);
+  font: 700 12px var(--body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+.switch { width: 46px; height: 26px; border-radius: 999px; border: 1px solid rgba(255,255,255,.18); background: rgba(255,255,255,.06); padding: 2px; cursor: pointer; transition: all .16s; }
+.switch i { display: block; width: 20px; height: 20px; border-radius: 50%; background: #9aa0a8; transition: transform .16s, background .16s; }
+.switch[aria-checked="true"] { background: var(--red); border-color: rgba(255,100,103,.6); box-shadow: 0 0 14px rgba(251,44,54,.35); }
+.switch[aria-checked="true"] i { transform: translateX(20px); background: #fff; }
+.facts-list { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; margin: 12px 0 0; font-size: 13px; }
+.facts-list:empty { display: none; }
+.facts-list dt { color: var(--faint); font: 700 10px var(--body); letter-spacing: .12em; text-transform: uppercase; padding-top: 2px; }
+.facts-list dd { margin: 0; color: var(--text); word-break: break-word; }
+.facts-list dd.warn { color: var(--red-300); }
+#open-register { margin-top: 12px; }
+.register { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line-soft); }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.row input { flex: 1; min-width: 180px; }
+.detected { margin-top: 10px; display: grid; gap: 8px; justify-items: start; }
+.detected p { margin: 0; color: var(--muted); font-size: 13px; }
+.recent { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.recent li { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-radius: 10px; background: #0b0d12; border: 1px solid var(--line-soft); }
+.recent li b { flex: 1; min-width: 0; font-weight: 600; }
+.recent li small { color: var(--faint); font-size: 12px; white-space: nowrap; }
+`;
+
+export const CAPTURE_JS = `"use strict";
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
+  const say = (node, kind, text) => { node.setAttribute("data-kind", kind); node.textContent = text; };
+  const norm = (s) => String(s || "").normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").toLowerCase();
+  const EMU = { codex: "CODEX", rune: "RUNE", goldberg: "Goldberg", steam: "Steam oficial", none: "Sem emulador" };
+  const when = (ms) => { const d = new Date(ms); return d.toLocaleDateString("pt-BR") + " " + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); };
+  async function post(path, body) {
+    const r = await fetch(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    const json = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(json.error || ("HTTP " + r.status));
+    return json;
+  }
+
+  let state = null;
+  let slug = new URLSearchParams(location.search).get("slug") || "";
+  let detection = null;
+
+  async function load(refresh) {
+    const q = new URLSearchParams();
+    if (slug) q.set("slug", slug);
+    if (refresh) q.set("refresh", "1");
+    state = await (await fetch("./state?" + q, { cache: "no-store" })).json();
+    slug = state.slug || "";
+    render();
+  }
+
+  function fact(dl, label, value, warn) {
+    dl.append(el("dt", "", label));
+    const dd = el("dd", warn ? "warn" : "", value);
+    dl.append(dd);
+  }
+
+  function render() {
+    const game = state.games.find((g) => g.slug === slug);
+    $("current").hidden = !game; $("no-game").hidden = !!game;
+    $("cap-panel").hidden = !game; $("recent-panel").hidden = !game;
+    if (!game) return;
+    $("game-title").textContent = game.title;
+    $("game-session").hidden = state.sessionSlug !== slug;
+    if (!$("game-search").matches(":focus")) $("game-search").value = "";
+    const c = state.capture;
+    const method = $("method");
+    const dl = $("facts");
+    dl.replaceChildren();
+    const emu = c.emulatorEntry;
+    let kind = c.kind;
+    if (kind === "emulator" && !emu.autoCapture) kind = "off";
+    method.setAttribute("data-kind", kind);
+    if (kind === "steam") {
+      $("method-ico").textContent = "✓";
+      $("method-title").textContent = "Steam · automática";
+      $("method-text").textContent = "Quando você joga pela Steam, o programa lê as conquistas que a própria Steam guarda no PC e publica no site sozinho.";
+    } else if (kind === "emulator" || kind === "off") {
+      $("method-ico").textContent = kind === "off" ? "⏸" : "✓";
+      $("method-title").textContent = EMU[emu.emulator] + (kind === "off" ? " · captura desligada" : " · automática");
+      $("method-text").textContent = kind === "off"
+        ? "A captura está desligada: as conquistas deste jogo vão pela aba Marcar conquistas."
+        : "O programa lê o arquivo de conquistas que o emulador grava e publica no site sozinho.";
+    } else {
+      $("method-ico").textContent = "✕";
+      $("method-title").textContent = "Sem captura automática";
+      $("method-text").textContent = c.steamLinked
+        ? "Se você joga pela Steam, abra o jogo pela Steam uma vez: o programa reconhece sozinho. Se for outro .exe, cadastre abaixo. Enquanto isso, use a aba Marcar conquistas."
+        : "Este jogo vai pela aba Marcar conquistas. Se ele tiver um emulador que registra conquistas, cadastre o .exe abaixo.";
+    }
+
+    // Detalhes.
+    c.steamKeys.forEach((k) => fact(dl, "Steam AppId", k.replace("steam:", "")));
+    if (emu) {
+      fact(dl, "Executável", emu.exePath);
+      if (emu.summary) fact(dl, "Detecção", emu.summary);
+    }
+    // Vínculo com a Steam só importa para jogo captado pela Steam (ou já com conquistas ligadas).
+    if (c.totalOnSite && (kind === "steam" || c.steamLinked > 0)) {
+      const all = c.steamLinked === c.totalOnSite;
+      const none = kind !== "none" && c.steamLinked === 0;
+      fact(dl, "Vínculo no site", none
+        ? "nenhuma conquista do site está ligada à Steam: a captura não consegue registrar. Vincule no Admin do site (origem Steam)."
+        : c.steamLinked + " de " + c.totalOnSite + " conquistas ligadas à Steam" + (all || !c.steamLinked ? "" : " · as outras vão pela aba Marcar"), none);
+    }
+    c.sources.forEach((s) => {
+      fact(dl, "Última leitura", when(s.lastReadAt) + " · " + s.unlocked + " de " + s.total + " desbloqueadas na fonte");
+      if (s.lastError) fact(dl, "Erro", s.lastError, true);
+    });
+    if (kind !== "none" && !c.sources.length) fact(dl, "Última leitura", "ainda não leu: abra o jogo para o programa começar");
+
+    // Ligar/desligar (só emulador).
+    const sw = $("switch");
+    $("switch-row").hidden = !(emu && (kind === "emulator" || kind === "off"));
+    sw.setAttribute("aria-checked", String(!!(emu && emu.autoCapture)));
+    if (kind === "none" && !emu) $("register").hidden = false;
+    $("open-register").hidden = kind === "steam" || !$("register").hidden;
+    $("open-register").textContent = emu ? "Cadastrar outro .exe" : "Cadastrar .exe do jogo";
+
+    // Últimas captadas.
+    $("recent").replaceChildren(...c.recent.map((r) => {
+      const li = el("li");
+      li.append(el("b", "", r.name));
+      li.append(el("small", "", r.unlockedAt ? new Date(r.unlockedAt).toLocaleDateString("pt-BR") : when(r.createdAt)));
+      let tag;
+      if (r.status === "completed") tag = el("span", "tag tag-done", "✓ Enviada");
+      else if (r.status === "failed") { tag = el("span", "tag tag-error", "✗ Erro"); if (r.error) tag.title = r.error; }
+      else tag = el("span", "tag tag-queue", "Enviando…");
+      li.append(tag);
+      return li;
+    }));
+    $("recent-empty").hidden = c.recent.length > 0;
+  }
+
+  $("switch").addEventListener("click", async () => {
+    const emu = state.capture.emulatorEntry;
+    if (!emu) return;
+    try { await post("/modules/library/toggle", { id: emu.id, autoCapture: !emu.autoCapture }); say($("cap-msg"), "ok", ""); await load(false); }
+    catch (e) { say($("cap-msg"), "error", e.message); }
+  });
+  $("open-register").addEventListener("click", () => { $("register").hidden = false; $("open-register").hidden = true; $("exe").focus(); });
+  async function detect() {
+    try {
+      const r = await post("/modules/library/detect", { exePath: $("exe").value });
+      detection = r.detection;
+      $("detected").hidden = false;
+      $("detected-text").textContent = EMU[detection.emulator] + " — " + detection.summary;
+      $("save").textContent = detection.automatic && detection.emulator !== "steam" ? "Salvar e ligar a captura" : "Salvar";
+      say($("cap-msg"), "ok", "");
+    } catch (e) { $("detected").hidden = true; detection = null; say($("cap-msg"), "error", e.message); }
+  }
+  $("detect").addEventListener("click", detect);
+  $("exe").addEventListener("keydown", (e) => { if (e.key === "Enter") detect(); });
+  $("save").addEventListener("click", async () => {
+    if (!detection) return;
+    try {
+      await post("/modules/library/save", { exePath: detection.exePath, slug, autoCapture: true });
+      say($("cap-msg"), "ok", "Cadastrado. O programa já reconhece este jogo pelo .exe.");
+      $("register").hidden = true; $("detected").hidden = true; $("exe").value = ""; detection = null;
+      await load(false);
+    } catch (e) { say($("cap-msg"), "error", e.message); }
+  });
+  $("refresh").addEventListener("click", () => load(true));
+
+  // Busca de jogo (igual à aba Marcar conquistas).
+  const search = $("game-search");
+  const gameList = $("game-list");
+  let hit = -1;
+  function showGames() {
+    const term = norm(search.value);
+    const games = state ? state.games.filter((g) => !term || norm(g.title).includes(term) || g.slug.includes(term)) : [];
+    games.sort((x, y) => (y.slug === state.sessionSlug) - (x.slug === state.sessionSlug) || x.title.localeCompare(y.title, "pt-BR"));
+    hit = games.length ? 0 : -1;
+    gameList.replaceChildren(...games.slice(0, 60).map((g, i) => {
+      const li = el("li"); li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === hit)); li.dataset.slug = g.slug;
+      li.append(el("span", "", g.title));
+      if (g.slug === state.sessionSlug) li.append(el("small", "", "sessão"));
+      li.addEventListener("mousedown", (e) => { e.preventDefault(); pick(g.slug); });
+      return li;
+    }));
+    if (!games.length) gameList.append(el("li", "", "Nenhum jogo encontrado"));
+    gameList.hidden = false; search.setAttribute("aria-expanded", "true");
+  }
+  function hideGames() { gameList.hidden = true; search.setAttribute("aria-expanded", "false"); }
+  function pick(s) {
+    slug = s; hideGames(); search.value = ""; search.blur();
+    $("register").hidden = true; $("detected").hidden = true; detection = null; say($("cap-msg"), "ok", "");
+    history.replaceState(null, "", "?slug=" + encodeURIComponent(s));
+    load(false);
+  }
+  search.addEventListener("focus", showGames);
+  search.addEventListener("input", showGames);
+  search.addEventListener("blur", () => setTimeout(hideGames, 120));
+  search.addEventListener("keydown", (e) => {
+    const items = [...gameList.querySelectorAll("li[data-slug]")];
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      hit = Math.max(0, Math.min(items.length - 1, hit + (e.key === "ArrowDown" ? 1 : -1)));
+      items.forEach((li, i) => li.setAttribute("aria-selected", String(i === hit)));
+      if (items[hit]) items[hit].scrollIntoView({ block: "nearest" });
+    } else if (e.key === "Enter" && items[hit]) { e.preventDefault(); pick(items[hit].dataset.slug); }
+    else if (e.key === "Escape") { hideGames(); search.blur(); }
+  });
+
+  // Mantém o jogo ao trocar de aba.
+  document.querySelectorAll(".tabs a").forEach((a) => a.addEventListener("click", () => { if (slug) a.href = a.getAttribute("href").split("?")[0] + "?slug=" + encodeURIComponent(slug); }));
+
+  if (window.rumoApp && window.rumoApp.pickExe) {
+    $("browse").hidden = false;
+    $("browse").addEventListener("click", async () => { const p = await window.rumoApp.pickExe(); if (p) { $("exe").value = p; detect(); } });
+  }
+  if (window.rumoApp && window.rumoApp.openSettings) {
+    $("app-settings").hidden = false;
+    $("app-settings").addEventListener("click", () => window.rumoApp.openSettings());
+  }
+  load(false).catch((e) => say($("msg"), "error", "Não foi possível carregar: " + e.message));
+})();
+`;

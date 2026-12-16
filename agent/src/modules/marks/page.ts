@@ -22,6 +22,10 @@ export const MARKS_HTML = `<!doctype html>
   <div class="wordmark" aria-label="Rumo à Conquista"><span>Rumo à</span><b>Conquista</b></div>
   <button type="button" class="ghost" id="app-settings" hidden>⚙ Configurações</button>
 </nav>
+<nav class="tabs" aria-label="Abas">
+  <a href="/modules/marks/" aria-current="page">Marcar conquistas</a>
+  <a href="/modules/capture/">Captura automática</a>
+</nav>
 
 <header class="hero">
   <p class="eyebrow">✣ Programa do PC</p>
@@ -286,6 +290,12 @@ button.secondary:hover, button.ghost:hover { color: #fff; border-color: rgba(255
 .msg[data-kind="ok"] { color: var(--green); }
 .msg[data-kind="error"] { color: var(--red-300); }
 
+.tabs { display: flex; gap: 6px; max-width: 980px; margin: 10px auto 0; padding: 0 12px; }
+.tabs a { flex: 1; text-align: center; padding: 9px 10px; border-radius: 10px; text-decoration: none; color: var(--muted); border: 1px solid var(--line);
+  background: rgba(9,11,15,.7); font-family: var(--display); font-stretch: condensed; font-variation-settings: "wdth" 75; font-size: 16px; font-weight: 700;
+  letter-spacing: .05em; text-transform: uppercase; transition: all .16s; }
+.tabs a:hover { color: #fff; border-color: rgba(255,255,255,.25); }
+.tabs a[aria-current="page"] { color: #fff; background: rgba(251,44,54,.16); border-color: rgba(251,44,54,.45); box-shadow: inset 0 -2px 0 var(--red); }
 @keyframes rise { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -585,6 +595,8 @@ export const MARKS_JS = `"use strict";
     resetPublish();
   });
 
+  // Mantém o jogo ao trocar de aba.
+  document.querySelectorAll(".tabs a").forEach((a) => a.addEventListener("click", () => { if (slug) a.href = a.getAttribute("href").split("?")[0] + "?slug=" + encodeURIComponent(slug); }));
   // No aplicativo de desktop: Configurações (token do site, OBS e backup) abrem na mesma janela.
   if (window.rumoApp && window.rumoApp.openSettings) {
     $("app-settings").hidden = false;
