@@ -1441,6 +1441,8 @@ export async function POST(request: NextRequest) {
         throw error;
       }
 
+      // A página pública e a Início leem do cache: sem isso, a versão antiga fica até 1 minuto.
+      revalidateTag(HOME_CATALOG_CACHE_TAG, { expire: 0 });
       return NextResponse.json({
         ok: true,
         finalBadge: data.final_badge ?? finalBadge,
@@ -1496,6 +1498,8 @@ export async function POST(request: NextRequest) {
         throw error;
       }
 
+      // A página pública e a Início leem do cache: sem isso, a versão antiga fica até 1 minuto.
+      revalidateTag(HOME_CATALOG_CACHE_TAG, { expire: 0 });
       return NextResponse.json({ ok: true, emblem: data.emblem ?? emblem });
     }
 
