@@ -6,7 +6,6 @@ import Navbar from "@/components/Navbar";
 import { formatGameTitle, useSiteGames, type SiteGame } from "@/lib/useSiteGames";
 import { GAME_GENRES } from "@/lib/gameGenres";
 import NewGameAchievementsEditor from "@/components/admin/NewGameAchievementsEditor";
-import FinalMasteryEditor from "@/components/admin/FinalMasteryEditor";
 import GameEmblemEditor from "@/components/admin/GameEmblemEditor";
 
 function statusLabel(status?: string) {
@@ -1521,16 +1520,7 @@ A Jornada de Estreia será concluída e ${count === 1 ? "1 conquista feita nela 
                   collapsed={Boolean(collapsedSections["03"])}
                   onToggle={() => toggleAdminSection("03")}
                   onSave={(update) => updateGame(selectedGame.slug, update)}
-                />
-
-                <FinalMasteryEditor
-                  key={"mastery-" + selectedGame.slug}
-                  game={selectedGame}
-                  collapsed={Boolean(collapsedSections["04"])}
-                  onToggle={() => toggleAdminSection("04")}
-                  onSave={(finalBadge) =>
-                    updateFinalMastery(selectedGame.slug, finalBadge)
-                  }
+                  onSaveMastery={(finalBadge) => updateFinalMastery(selectedGame.slug, finalBadge)}
                 />
 
                 <GameEmblemEditor
