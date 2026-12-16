@@ -250,6 +250,7 @@ export default function NewGamesAdminPage() {
               ? "manual"
               : "automatic",
           youtubeFirstLiveEpisode: selectedGame.youtubeFirstLiveEpisode || "",
+          youtubePlaylistUrl: selectedGame.youtubePlaylistUrl || "",
           backlogPosition: selectedGame.backlogOrder ? String(selectedGame.backlogOrder) : "",
         }
     : null;
@@ -681,6 +682,13 @@ export default function NewGamesAdminPage() {
             review.__youtubeFirstLiveEpisode = firstLiveEpisode;
           } else {
             delete review.__youtubeFirstLiveEpisode;
+          }
+
+          const playlistUrl = String(values.youtubePlaylistUrl || "").trim();
+          if (playlistUrl) {
+            review.__youtubePlaylistUrl = playlistUrl;
+          } else {
+            delete review.__youtubePlaylistUrl;
           }
 
           return Object.keys(review).length > 0 ? review : null;
@@ -1206,6 +1214,26 @@ A Jornada de Estreia será concluída e ${count === 1 ? "1 conquista feita nela 
                       />
                       <span className="mt-1 block text-[9px] leading-relaxed text-white/25">
                         Informe somente o episódio em que a Jornada começa. Ex.: EP 01. O botão INÍCIO DAS LIVES abrirá a aba Conteúdo já filtrada pelo jogo e por esse episódio.
+                      </span>
+                    </label>
+
+                    <label>
+                      <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/30">
+                        Link da playlist — Jornada de Estreia
+                      </span>
+                      <input
+                        value={values.youtubePlaylistUrl}
+                        onChange={(event) =>
+                          setDraft({
+                            ...values,
+                            youtubePlaylistUrl: event.target.value,
+                          })
+                        }
+                        placeholder="https://www.youtube.com/playlist?list=..."
+                        className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-3 text-sm font-bold text-white outline-none placeholder:text-white/20 focus:border-red-500/40"
+                      />
+                      <span className="mt-1 block text-[9px] leading-relaxed text-white/25">
+                        O selo JORNADA DE ESTREIA das conquistas abre esta playlist. Vazio: o site procura no canal uma playlist com o nome do jogo.
                       </span>
                     </label>
 

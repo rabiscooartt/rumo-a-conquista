@@ -1,6 +1,7 @@
 import "server-only";
 
 import type { ChannelVideo } from "@/lib/achievements/liveEpisodes";
+import type { ChannelPlaylist } from "@/lib/youtubePlaylistMatch";
 
 // Vídeos e lives do canal do site (playlist automática de uploads), para numerar os EPs da
 // Jornada de Estreia pelos títulos das lives. Até MAX_PAGES páginas de 50 (as mais recentes),
@@ -49,4 +50,29 @@ export async function loadChannelUploads(): Promise<ChannelVideo[]> {
     pageToken = data.nextPageToken;
   }
   return videos;
+}
+
+type PlaylistsResponse = { nextPageToken?: string; items?: Array<{ id?: string; snippet?: { title?: string } }> };
+
+/** Playlists do canal do site (id e título), com o mesmo cache de 1 hora. */
+export async function loadChannelPlaylists(): Promise<ChannelPlaylist[]> {
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!key) throw new Error("YOUTUBE_API_KEY não configurada");
+  const channel = await read<{ items?: Array<{ id?: string }> }>(apiUrl("channels", { part: "id", forHandle: SITE_CHANNEL_HANDLE, key }));
+  const channelId = channel.items?.[0]?.id;
+  if (!channelId) throw new Error("Canal não encontrado");
+
+  const playlists: ChannelPlaylist[] = [];
+  let pageToken = "";
+  for (let page = 0; page < 4; page += 1) {
+    const data = await read<PlaylistsResponse>(
+      apiUrl("playlists", { part: "snippet", channelId, maxResults: "50", key, ...(pageToken ? { pageToken } : {}) })
+    );
+    for (const item of data.items ?? []) {
+      if (item.id) playlists.push({ id: item.id, title: item.snippet?.title ?? "" });
+    }
+    if (!data.nextPageToken) break;
+    pageToken = data.nextPageToken;
+  }
+  return playlists;
 }
