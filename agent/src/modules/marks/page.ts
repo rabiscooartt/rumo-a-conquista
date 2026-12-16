@@ -68,7 +68,8 @@ export const MARKS_HTML = `<!doctype html>
       <button type="button" class="chip" data-filter="done" aria-pressed="false">No site</button>
       <button type="button" class="chip" data-filter="all" aria-pressed="false">Todas</button>
     </div>
-    <input id="ach-search" type="search" placeholder="Filtrar pelo nome…" autocomplete="off" aria-label="Filtrar conquistas">
+    <input id="ach-search" type="search" placeholder="Nome da conquista ou o que aconteceu no jogo…" autocomplete="off" aria-label="Buscar conquista pelo nome ou pelo que aconteceu">
+    <p class="search-hint" id="ach-hint" hidden></p>
     <ul class="ach-list" id="ach-list"></ul>
     <p class="empty" id="ach-empty" hidden></p>
   </section>
@@ -223,6 +224,8 @@ input:focus-visible, button:focus-visible { outline: none; border-color: rgba(25
 .chip[aria-pressed="true"] { color: #fff; background: rgba(251,44,54,.16); border-color: rgba(251,44,54,.45); }
 .chip b { margin-left: 4px; color: var(--faint); font-weight: 700; }
 #ach-search { margin-bottom: 10px; }
+.search-hint { margin: -2px 0 10px; color: var(--muted); font-size: 12px; }
+.search-hint b { color: var(--text); }
 
 .ach-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ach { --rank: rgba(255,255,255,.18); display: flex; gap: 12px; align-items: center; padding: 10px 10px 10px 12px; border-radius: 12px;
@@ -305,7 +308,48 @@ button.secondary:hover, button.ghost:hover { color: #fff; border-color: rgba(255
 }
 `;
 
+/*
+ * Semelhança entre o que foi digitado (nome ou acontecimento) e uma conquista. Sem IA e sem rede:
+ * palavras sem acento, sem as muito comuns, comparadas pelo começo (radical), para "derrotei" achar
+ * "Derrote". Nome vale mais que descrição. 0 = não parece. Testada em tests/unit/agentMarks.test.mts.
+ */
+export const MARKS_SEARCH_JS = String.raw`
+  const SEARCH_STOP = new Set("a o as os um uma uns umas de do da dos das no na nos nas em ao aos e ou que com sem por para pra pro se eu me meu minha voce ele ela isso esse essa este esta foi era ser ter tem tinha fiz fez the of to and in on at an is it my i you with for".split(" "));
+  function searchWords(text) {
+    return String(text || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").split(" ").filter((w) => w && !SEARCH_STOP.has(w));
+  }
+  function searchStem(w) {
+    if (w.length > 4 && w.endsWith("s")) w = w.slice(0, -1);
+    return w.length > 5 ? w.slice(0, 5) : w;
+  }
+  function searchHit(word, token) {
+    if (searchStem(word) === searchStem(token)) return true;
+    if (token.length >= 3 && word.startsWith(token)) return true;
+    return word.length >= 4 && token.startsWith(word);
+  }
+  function achievementScore(query, title, description) {
+    const tokens = [...new Set(searchWords(query))];
+    if (!tokens.length) return 0;
+    const t = searchWords(title);
+    const d = searchWords(description);
+    let score = 0;
+    let hits = 0;
+    for (const token of tokens) {
+      const inTitle = t.some((w) => searchHit(w, token));
+      const inDesc = !inTitle && d.some((w) => searchHit(w, token));
+      if (inTitle) score += 3;
+      else if (inDesc) score += 1;
+      if (inTitle || inDesc) hits += 1;
+    }
+    if (!hits) return 0;
+    const whole = searchWords(query).join(" ");
+    if (whole && t.join(" ").includes(whole)) score += 6;
+    return score + hits / tokens.length;
+  }
+`;
+
 export const MARKS_JS = `"use strict";
+${MARKS_SEARCH_JS}
 (() => {
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text !== undefined) n.textContent = text; return n; };
@@ -423,14 +467,30 @@ export const MARKS_JS = `"use strict";
       let b = c.querySelector("b"); if (!b) { b = el("b"); c.append(b); }
       b.textContent = String(counts[f]);
     });
-    const term = norm($("ach-search").value);
-    const shown = list.filter((a) => (filter === "all" || stateOf(a) === filter) && (!term || norm(a.title).includes(term) || norm(a.description).includes(term)));
+    const raw = $("ach-search").value.trim();
+    const term = norm(raw);
     const order = { marked: 0, todo: 1, done: 2 };
-    if (filter === "all") shown.sort((x, y) => order[stateOf(x)] - order[stateOf(y)]);
+    let shown;
+    if (term) {
+      // Busca única: pelo nome ou por um acontecimento descrito. Procura em todas (feitas ou não),
+      // ordenadas pela semelhança. Só sugere: marcar e publicar continuam com você.
+      shown = list.map((a) => ({ a, s: achievementScore(raw, a.title, a.description) })).filter((x) => x.s > 0)
+        .sort((x, y) => y.s - x.s || order[stateOf(x.a)] - order[stateOf(y.a)]).map((x) => x.a);
+    } else {
+      shown = list.filter((a) => filter === "all" || stateOf(a) === filter);
+      if (filter === "all") shown.sort((x, y) => order[stateOf(x)] - order[stateOf(y)]);
+    }
+    const hint = $("ach-hint");
+    hint.hidden = !term || shown.length === 0;
+    if (term) {
+      const b = el("b", "", shown.length === 1 ? "1 possível conquista" : shown.length + " possíveis conquistas");
+      hint.replaceChildren(b, " em todas, da mais parecida para a menos. Confira e marque com ✓: nada é publicado sem a sua revisão.");
+    }
+    document.querySelectorAll(".chip").forEach((c) => c.setAttribute("aria-pressed", String(!term && c.getAttribute("data-filter") === filter)));
     $("ach-list").replaceChildren(...shown.map(row));
     const empty = $("ach-empty");
     empty.hidden = shown.length > 0 || list.length === 0;
-    empty.textContent = term ? "Nada com esse nome." : filter === "todo" ? "Tudo feito por aqui. 🏆" : filter === "marked" ? "Nenhuma marcada ainda. Toque no ✓ de uma conquista." : "Nenhuma conquista neste filtro.";
+    empty.textContent = term ? "Nenhuma conquista parecida. Tente outras palavras: o nome do chefe, do lugar, do item ou do personagem." : filter === "todo" ? "Tudo feito por aqui. 🏆" : filter === "marked" ? "Nenhuma marcada ainda. Toque no ✓ de uma conquista." : "Nenhuma conquista neste filtro.";
   }
 
   function row(a) {
@@ -534,7 +594,7 @@ export const MARKS_JS = `"use strict";
     else if (e.key === "Escape") { hideGames(); search.blur(); }
   });
 
-  document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => { filter = c.getAttribute("data-filter"); renderList(state.achievements || []); }));
+  document.querySelectorAll(".chip").forEach((c) => c.addEventListener("click", () => { filter = c.getAttribute("data-filter"); $("ach-search").value = ""; renderList(state.achievements || []); }));
   $("ach-search").addEventListener("input", () => renderList(state.achievements || []));
   $("refresh").addEventListener("click", async () => { say($("msg"), "ok", "Atualizando com o site…"); await load(true); say($("msg"), "ok", ""); });
 

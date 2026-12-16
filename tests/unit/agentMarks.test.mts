@@ -161,3 +161,22 @@ test("tela: página servida com CSP e texto só via textContent", async (t) => {
   assert.match(MARKS_HTML, /Publicar/);
   assert.doesNotMatch(MARKS_JS, /innerHTML/);
 });
+
+test("busca única: acha a conquista pelo nome ou por um acontecimento descrito", async () => {
+  const { MARKS_SEARCH_JS } = await import("../../agent/src/modules/marks/page.ts");
+  const score = new Function(`${MARKS_SEARCH_JS}; return achievementScore;`)() as (q: string, t: string, d: string | null) => number;
+  const list = [
+    { title: "Falso Cavaleiro", description: "Derrote o Falso Cavaleiro." },
+    { title: "Protetora", description: "Derrote Hornet em Greenpath." },
+    { title: "Colecionador", description: "Encontre todas as larvas presas." },
+    { title: "Rápido", description: "Termine o jogo em menos de 5 horas." },
+  ];
+  const best = (q: string) => list.map((a) => ({ a, s: score(q, a.title, a.description) })).filter((x) => x.s > 0).sort((x, y) => y.s - x.s).map((x) => x.a.title);
+  assert.equal(best("falso cavaleiro")[0], "Falso Cavaleiro", "pelo nome");
+  assert.equal(best("Cavaléiro")[0], "Falso Cavaleiro", "sem acento e parcial");
+  assert.equal(best("derrotei a hornet lá no greenpath")[0], "Protetora", "acontecimento descrito");
+  assert.equal(best("salvei as larvas")[0], "Colecionador", "plural e outra forma da palavra");
+  assert.equal(best("zerei em 4 horas")[0], "Rápido");
+  assert.deepEqual(best("o de a"), [], "só palavras comuns não acha nada");
+  assert.deepEqual(best("pescaria"), [], "sem relação não aparece");
+});
