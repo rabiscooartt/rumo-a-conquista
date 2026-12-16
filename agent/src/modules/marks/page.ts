@@ -208,9 +208,6 @@ input:focus-visible, button:focus-visible { outline: none; border-color: rgba(25
 .tag-progress { color: var(--red-300); background: rgba(251,44,54,.10); border-color: rgba(251,44,54,.30); }
 .tag-journey { color: #fff; background: linear-gradient(90deg, rgba(251,44,54,.55), rgba(185,28,28,.35)); border-color: rgba(255,100,103,.6);
   box-shadow: 0 0 14px rgba(251,44,54,.35); }
-.game-list li .tags { flex: none; }
-.game-list li .tag { font-size: 9px; padding: 1px 6px; }
-
 .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); color: var(--muted);
   font: 700 12px var(--body); cursor: pointer; transition: all .16s; }
@@ -476,12 +473,10 @@ export const MARKS_JS = `"use strict";
     hit = games.length ? 0 : -1;
     gameList.replaceChildren(...games.slice(0, 60).map((g, i) => {
       const li = el("li"); li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === hit)); li.dataset.slug = g.slug;
-      const name = el("span", "", g.title);
+      // Lista simples: os selos de status aparecem só no cabeçalho do jogo escolhido.
+      li.append(el("span", "", g.title));
       const info = g.slug === state.sessionSlug ? "sessão" : pending.get(g.slug) ? pending.get(g.slug) + " p/ publicar" : "";
-      if (info) { name.append(" "); name.append(el("small", "", "· " + info)); }
-      const tags = el("span", "tags");
-      tags.append(...gameTags(g));
-      li.append(name, tags);
+      if (info) li.append(el("small", "", info));
       li.addEventListener("mousedown", (e) => { e.preventDefault(); pick(g.slug); });
       return li;
     }));
