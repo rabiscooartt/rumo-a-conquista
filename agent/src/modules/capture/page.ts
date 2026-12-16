@@ -199,7 +199,13 @@ export const CAPTURE_JS = `"use strict";
     }
 
     // Detalhes.
+    const si = c.steamInstall;
+    if (si) {
+      fact(dl, "Instalado pela Steam", si.installPath || si.name);
+      if (!c.steamKeys.includes("steam:" + si.appId)) fact(dl, "Steam AppId", String(si.appId) + " · achado pelo nome na Steam");
+    }
     c.steamKeys.forEach((k) => fact(dl, "Steam AppId", k.replace("steam:", "")));
+    if (kind === "steam" && !si) fact(dl, "Instalação", "não encontrada nas pastas da Steam deste PC");
     if (emu) {
       fact(dl, "Executável", emu.exePath);
       if (emu.summary) fact(dl, "Detecção", emu.summary);

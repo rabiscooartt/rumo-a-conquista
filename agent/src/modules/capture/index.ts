@@ -2,6 +2,7 @@ import type { AgentModule } from "../../core/module.ts";
 import { ACHIEVEMENT_UNLOCKED } from "../achievements/watcher.ts";
 import type { SiteAchievementsCache } from "../achievements/siteAchievements.ts";
 import type { GamesService } from "../games/index.ts";
+import { matchCatalog } from "../games/titles.ts";
 import { CAPTURE_CSP, CAPTURE_CSS, CAPTURE_HTML, CAPTURE_JS } from "./page.ts";
 
 /*
@@ -18,6 +19,29 @@ export function captureModule(): AgentModule {
     start(ctx) {
       const games = () => ctx.services.get<GamesService>("games");
       const site = () => ctx.services.get<SiteAchievementsCache>("siteAchievements");
+
+      // Jogos instalados pela Steam: lidos dos manifestos locais, guardados por 30 s (a tela atualiza sempre).
+      let installed: { at: number; apps: { appId: number; name: string; installPath: string | null }[] } | null = null;
+      const steamInstalled = () => {
+        if (!installed || Date.now() - installed.at > 30_000) {
+          let apps: { appId: number; name: string; installPath: string | null }[] = [];
+          try {
+            apps = games()?.steamInstalled?.() ?? [];
+          } catch (error) {
+            ctx.log.warn("Não foi possível ler os jogos instalados da Steam", { error: (error as Error).message });
+          }
+          installed = { at: Date.now(), apps };
+        }
+        return installed.apps;
+      };
+      /** O jogo do catálogo instalado pela Steam: pelo AppId já vinculado ou pelo nome (mesma regra da detecção). */
+      const steamInstallFor = (slug: string, steamKeys: string[], catalog: { slug: string; title: string }[]) => {
+        const apps = steamInstalled();
+        const linked = apps.find((a) => steamKeys.includes(`steam:${a.appId}`));
+        if (linked) return linked;
+        const list = catalog.map((g) => ({ ...g, platform: null, status: null }));
+        return apps.find((a) => matchCatalog(a.name, list)?.slug === slug) ?? null;
+      };
 
       const sourceInfo = (provider: string, key: string) => {
         const src = ctx.db.prepare("SELECT last_read_at, last_error FROM achievement_sources WHERE provider = ? AND source_key = ?").get(provider, key);
@@ -70,7 +94,8 @@ export function captureModule(): AgentModule {
         ].filter((s): s is NonNullable<typeof s> => s !== null);
 
         const emulatorEntry = library.find((e) => e.emulator !== "steam" && e.automatic) ?? null;
-        const kind: CaptureKind = steamKeys.length || library.some((e) => e.emulator === "steam") ? "steam" : emulatorEntry ? "emulator" : "none";
+        const steamInstall = steamInstallFor(slug, steamKeys, catalog);
+        const kind: CaptureKind = steamKeys.length || steamInstall || library.some((e) => e.emulator === "steam") ? "steam" : emulatorEntry ? "emulator" : "none";
 
         // Últimas conquistas captadas sozinhas (fora as marcadas à mão e os testes).
         const names = new Map(achievements.map((a) => [a.id, a.title]));
@@ -96,7 +121,7 @@ export function captureModule(): AgentModule {
         return {
           body: {
             ...base,
-            capture: { kind, steamKeys, library, emulatorEntry, sources, steamLinked, totalOnSite: achievements.length, recent },
+            capture: { kind, steamKeys, steamInstall, library, emulatorEntry, sources, steamLinked, totalOnSite: achievements.length, recent },
           },
         };
       });
