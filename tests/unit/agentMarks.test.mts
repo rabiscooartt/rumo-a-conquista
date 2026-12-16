@@ -31,7 +31,14 @@ function catalogFrom(db: MemoryDb) {
       achievement_progress: progress ? [{ status: progress.status }] : [],
     });
   }
-  return { ok: true, games: [{ slug: "hollow-knight", title: "Hollow Knight" }, { slug: "hades", title: "Hades" }], achievementsBySlug };
+  return {
+    ok: true,
+    games: [
+      { slug: "hollow-knight", title: "Hollow Knight", status: "progress", firstJourney: { status: "in_progress", achievementIds: [] } },
+      { slug: "hades", title: "Hades", status: "backlog", backlogOrder: 3 },
+    ],
+    achievementsBySlug,
+  };
 }
 
 async function setup(t: { after: (fn: () => void) => void }) {
@@ -113,6 +120,11 @@ test("marcar fica só no PC; publicar envia com a data marcada e não duplica", 
   let st = await s.state();
   assert.equal(st.slug, "hollow-knight", "abre no jogo da sessão");
   assert.equal(st.achievements.length, 3);
+  assert.deepEqual(
+    st.games.map((g: { slug: string; status: string; backlogOrder: number | null; journey: string | null }) => [g.slug, g.status, g.backlogOrder, g.journey]),
+    [["hollow-knight", "progress", null, "in_progress"], ["hades", "planned", 3, null]],
+    "status do jogo, fila e Jornada vêm do site",
+  );
 
   assert.equal((await s.post("/mark", { slug: "hollow-knight", achievementId: "hk-1", date: "2026-03-04" })).status, 201);
   assert.equal((await s.post("/mark", { slug: "hollow-knight", achievementId: "hk-2" })).status, 201);

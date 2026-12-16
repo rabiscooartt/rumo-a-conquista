@@ -44,7 +44,8 @@ export const MARKS_HTML = `<!doctype html>
     <div class="current" id="current" hidden>
       <div class="current-head">
         <b class="current-title" id="game-title"></b>
-        <span class="tag tag-session" id="game-session" hidden>Jogo da sessão</span>
+        <span class="tags" id="game-tags"></span>
+        <span class="tag tag-ghost" id="game-session" hidden>Jogo da sessão</span>
       </div>
       <div class="progress" aria-hidden="true"><i id="game-bar"></i></div>
       <p class="small" id="game-progress"></p>
@@ -203,7 +204,12 @@ input:focus-visible, button:focus-visible { outline: none; border-color: rgba(25
 .tag-done { color: var(--green); background: rgba(0,212,146,.10); border-color: rgba(0,212,146,.30); }
 .tag-queue { color: var(--cyan); background: rgba(0,211,242,.10); border-color: rgba(0,211,242,.30); }
 .tag-error { color: var(--red-300); background: rgba(251,44,54,.16); border-color: rgba(251,44,54,.45); }
-.tag-secret { color: var(--faint); }
+.tag-secret, .tag-ghost { color: var(--faint); }
+.tag-progress { color: var(--red-300); background: rgba(251,44,54,.10); border-color: rgba(251,44,54,.30); }
+.tag-journey { color: #fff; background: linear-gradient(90deg, rgba(251,44,54,.55), rgba(185,28,28,.35)); border-color: rgba(255,100,103,.6);
+  box-shadow: 0 0 14px rgba(251,44,54,.35); }
+.game-list li .tags { flex: none; }
+.game-list li .tag { font-size: 9px; padding: 1px 6px; }
 
 .filters { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
 .chip { padding: 6px 12px; border-radius: 999px; border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.03); color: var(--muted);
@@ -321,6 +327,18 @@ export const MARKS_JS = `"use strict";
     return el("span", "tag tag-queue", "Enviando…");
   }
 
+  // Situação do jogo no site (só leitura): Jornada de Estreia, fila, finalizado ou em progresso.
+  function gameTags(g) {
+    const tags = [];
+    if (g.journey === "in_progress") tags.push(el("span", "tag tag-journey", "✣ Jornada de Estreia"));
+    else if (g.journey === "not_started") tags.push(el("span", "tag tag-ghost", "Jornada a iniciar"));
+    else if (g.journey === "completed") tags.push(el("span", "tag tag-done", "Jornada concluída"));
+    if (g.status === "planned") tags.push(el("span", "tag tag-queue", g.backlogOrder ? "Na fila · nº " + g.backlogOrder : "Na fila"));
+    else if (g.status === "completed") tags.push(el("span", "tag tag-done", "Finalizado"));
+    else if (g.status === "progress") tags.push(el("span", "tag tag-progress", "Em progresso"));
+    return tags;
+  }
+
   let state = null;
   let slug = new URLSearchParams(location.search).get("slug") || "";
   let filter = "todo";
@@ -358,6 +376,7 @@ export const MARKS_JS = `"use strict";
     if (game) {
       $("game-title").textContent = game.title;
       $("game-session").hidden = state.sessionSlug !== slug;
+      $("game-tags").replaceChildren(...gameTags(game));
       const pct = list.length ? Math.round((done / list.length) * 100) : 0;
       $("game-bar").style.width = pct + "%";
       $("game-bar").parentElement.setAttribute("data-full", list.length && done === list.length ? "1" : "0");
@@ -457,9 +476,12 @@ export const MARKS_JS = `"use strict";
     hit = games.length ? 0 : -1;
     gameList.replaceChildren(...games.slice(0, 60).map((g, i) => {
       const li = el("li"); li.setAttribute("role", "option"); li.setAttribute("aria-selected", String(i === hit)); li.dataset.slug = g.slug;
-      li.append(el("span", "", g.title));
+      const name = el("span", "", g.title);
       const info = g.slug === state.sessionSlug ? "sessão" : pending.get(g.slug) ? pending.get(g.slug) + " p/ publicar" : "";
-      if (info) li.append(el("small", "", info));
+      if (info) { name.append(" "); name.append(el("small", "", "· " + info)); }
+      const tags = el("span", "tags");
+      tags.append(...gameTags(g));
+      li.append(name, tags);
       li.addEventListener("mousedown", (e) => { e.preventDefault(); pick(g.slug); });
       return li;
     }));

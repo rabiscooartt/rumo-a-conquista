@@ -37,7 +37,23 @@ export type SiteGameMeta = {
   finalBadge: { title: string | null; image: string | null } | null;
   /** Versão efetiva: a escolhida no aplicativo (mesmo antes de o site confirmar) ou a do site. */
   achievementVersion?: AchievementVersion;
+  /** Situação do jogo no site (mesma regra do site): em progresso, na fila ou finalizado. */
+  status?: GameStatus;
+  /** Posição na fila, quando o site a informa. */
+  backlogOrder?: number | null;
+  /** Jornada de Estreia no site (null = o jogo não tem Jornada). */
+  journeyStatus?: "not_started" | "in_progress" | "completed" | null;
 };
+
+export type GameStatus = "progress" | "planned" | "completed";
+
+/** Normaliza o status do jogo como o site faz (lib/useSiteGames.ts). */
+export function normalizeGameStatus(value: unknown): GameStatus {
+  const s = typeof value === "string" ? value.normalize("NFD").replace(/[̀-ͯ]/g, "").trim().toLowerCase() : "";
+  if (["completed", "finalizado", "concluido", "concluida"].includes(s)) return "completed";
+  if (["planned", "planejado", "backlog", "futuro", "future"].includes(s)) return "planned";
+  return "progress";
+}
 
 /** Versão escolhida no aplicativo; synced = o site já confirmou. */
 export type LocalVersion = { version: AchievementVersion; synced: boolean; at: number };
@@ -186,6 +202,10 @@ export class SiteAchievementsCache {
           journeyIds,
           finalBadge: badge && typeof badge === "object" ? { title: text(badge.title), image: badgeImage && /^https:\/\//.test(badgeImage) ? badgeImage : null } : null,
           achievementVersion: game.achievementVersion === "unofficial" ? "unofficial" : "official",
+          status: normalizeGameStatus(game.status),
+          backlogOrder: typeof game.backlogOrder === "number" && Number.isFinite(game.backlogOrder) ? game.backlogOrder : null,
+          journeyStatus:
+            journey?.status === "not_started" || journey?.status === "in_progress" || journey?.status === "completed" ? journey.status : null,
         };
       }
       this.snapshot = { fetchedAt: Date.now(), bySlug, games };

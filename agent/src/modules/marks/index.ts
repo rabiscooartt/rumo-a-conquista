@@ -98,10 +98,15 @@ export function marksModule(options: { now?: () => number } = {}): AgentModule {
         const slug = catalog.some((g) => g.slug === asked) ? asked : session?.slug && catalog.some((g) => g.slug === session.slug) ? session.slug : null;
         const pending = drafts();
         const titles = new Map(catalog.map((g) => [g.slug, g.title]));
+        // Situação de cada jogo no site (só leitura): em progresso, na fila (posição), finalizado e Jornada.
+        const withStatus = catalog.map((g) => {
+          const meta = cache?.game(g.slug) ?? null;
+          return { ...g, status: meta?.status ?? null, backlogOrder: meta?.backlogOrder ?? null, journey: meta?.journeyStatus ?? null };
+        });
         return {
           body: {
             today: localDay(now()),
-            games: catalog,
+            games: withStatus,
             sessionSlug: session?.slug ?? null,
             slug,
             achievements: slug && cache ? cache.forGame(slug) : [],
