@@ -6,6 +6,7 @@ import Navbar from "@/components/Navbar";
 import { formatGameTitle, useSiteGames, type SiteGame } from "@/lib/useSiteGames";
 import { GAME_GENRES } from "@/lib/gameGenres";
 import NewGameAchievementsEditor from "@/components/admin/NewGameAchievementsEditor";
+import MasteryPlanEditor from "@/components/admin/MasteryPlanEditor";
 import GameEmblemEditor from "@/components/admin/GameEmblemEditor";
 
 function statusLabel(status?: string) {
@@ -1561,6 +1562,8 @@ A Jornada de Estreia será encerrada e ${count === 1 ? "1 conquista feita nela a
                   onSave={(update) => updateGame(selectedGame.slug, update)}
                   onSaveMastery={(finalBadge) => updateFinalMastery(selectedGame.slug, finalBadge)}
                 />
+
+                <MasteryPlanEditor key={"plan-" + selectedGame.slug} game={selectedGame} />
 
                 <GameEmblemEditor
                   key={"emblem-" + selectedGame.slug}
