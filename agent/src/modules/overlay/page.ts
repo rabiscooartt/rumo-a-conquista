@@ -77,19 +77,20 @@ body { font-family: Inter, "Segoe UI", system-ui, sans-serif; color: var(--text)
  * para a esquerda a partir dele. Na saída, a placa se recolhe no selo e o selo sobe girando.
  */
 .alert {
-  --w: 640px; --h: 116px; --icon: 108px; --pad: 18px;
-  position: absolute; top: 40px; right: 44px; width: var(--w); height: var(--h);
-  display: flex; flex-direction: row-reverse; align-items: center; gap: 22px;
-  padding: 0 var(--pad) 0 54px; opacity: 0; perspective: 700px;
+  /* Compacto: duas linhas (rótulo + nome) e a largura acompanha o nome. */
+  --w: 560px; --h: 90px; --icon: 84px; --pad: 14px;
+  position: absolute; top: 40px; right: 44px; width: max-content; min-width: 320px; max-width: var(--w); height: var(--h);
+  display: flex; flex-direction: row-reverse; align-items: center; gap: 16px;
+  padding: 0 var(--pad) 0 42px; opacity: 0; perspective: 700px;
 }
-.plate { position: absolute; top: 10px; bottom: 10px; left: 0; right: calc(var(--pad) + var(--icon) / 2); overflow: hidden;
+.plate { position: absolute; top: 9px; bottom: 9px; left: 0; right: calc(var(--pad) + var(--icon) / 2); overflow: hidden;
   background:
     repeating-linear-gradient(115deg, rgba(255,255,255,.025) 0 2px, transparent 2px 14px),
     linear-gradient(90deg, rgba(8,9,12,.97), rgba(20,22,28,.97));
   border-top: 2px solid var(--accent);
   box-shadow: 0 18px 50px rgba(0,0,0,.55);
   clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); }
-.plate::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 34px;
+.plate::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 26px;
   background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), transparent); }
 .plate::after { content: ""; position: absolute; top: 0; bottom: 0; width: 120px; right: -160px; transform: skewX(-24deg);
   background: linear-gradient(90deg, transparent, rgba(255,255,255,.16), transparent); }
@@ -114,18 +115,17 @@ body { font-family: Inter, "Segoe UI", system-ui, sans-serif; color: var(--text)
   opacity: 0; pointer-events: none; }
 
 .body { position: relative; z-index: 2; min-width: 0; flex: 1; text-align: right; opacity: 0; }
-.kicker { display: flex; justify-content: flex-end; align-items: center; gap: 10px; font-size: 12px; font-weight: 800; letter-spacing: .26em; text-transform: uppercase; color: var(--accent); }
-.kicker::before { content: ""; width: 8px; height: 8px; background: var(--accent); transform: rotate(45deg); }
-.test { font-size: 11px; letter-spacing: .14em; color: #0b0c10; background: #f59e0b; padding: 2px 7px; border-radius: 3px; }
+.kicker { display: flex; justify-content: flex-end; align-items: center; gap: 8px; font-size: 11px; font-weight: 800; letter-spacing: .28em; text-transform: uppercase; color: var(--accent); }
+.kicker::before { content: ""; width: 7px; height: 7px; background: var(--accent); transform: rotate(45deg); }
+.test { font-size: 10px; letter-spacing: .14em; color: #0b0c10; background: #f59e0b; padding: 1px 6px; border-radius: 3px; }
 .name { margin: 4px 0 0; font-family: "Barlow Condensed", "Bahnschrift", Inter, sans-serif; font-stretch: condensed; font-variation-settings: "wdth" 75;
-  font-size: 32px; line-height: 1.05; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
+  font-size: 30px; line-height: 1; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.desc { margin: 3px 0 0; font-size: 14px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.game { margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: rgba(244,245,247,.42);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.name:empty, .desc:empty, .game:empty { display: none; }
+/* Descrição e jogo ficam fora do selo: na tela já aparece o jogo, e a descrição deixava o alerta grande. */
+.desc, .game { display: none; }
+.name:empty { display: none; }
 
-.progress { position: absolute; z-index: 3; left: 30px; right: calc(var(--pad) + var(--icon)); bottom: 10px; height: 2px; background: rgba(255,255,255,.06); opacity: 0; }
+.progress { position: absolute; z-index: 3; left: 26px; right: calc(var(--pad) + var(--icon)); bottom: 9px; height: 2px; background: rgba(255,255,255,.06); opacity: 0; }
 .progress span { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: right; transform: scaleX(1); }
 
 /* Entrada: selo cai girando (0–45%), onda (35%), placa desdobra para a esquerda (40–75%), texto (65–100%). */
