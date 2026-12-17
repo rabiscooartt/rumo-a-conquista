@@ -490,17 +490,6 @@ function extractFirstJourney(review: unknown): FirstJourneyState | undefined {
   ) ?? undefined;
 }
 
-/** O review que chega do Admin pode não trazer o Planejamento de Maestria: mantém o do banco. */
-function withPreservedMasteryPlan(review: unknown, existingReview: unknown) {
-  if (!review || typeof review !== "object" || Array.isArray(review)) return review;
-  if ("__masteryPlan" in (review as Record<string, unknown>)) return review;
-  const existingPlan =
-    existingReview && typeof existingReview === "object" && !Array.isArray(existingReview)
-      ? (existingReview as Record<string, unknown>).__masteryPlan
-      : undefined;
-  return existingPlan === undefined ? review : { ...(review as Record<string, unknown>), __masteryPlan: existingPlan };
-}
-
 const ACHIEVEMENTS_CLEARED_REVIEW_KEY = "__achievementsListExplicitlyCleared";
 
 function withAchievementsListClearState(
@@ -1630,8 +1619,7 @@ export async function POST(request: NextRequest) {
     // nunca devemos apagar esse estado por acidente.
     let existingReview: unknown = undefined;
 
-    // Sempre lê o review atual: o Planejamento de Maestria (salvo à parte) não pode se perder.
-    {
+    if (body.firstJourney === undefined || body.review === undefined) {
       const { data: existingGame, error: existingGameError } = await client
         .from("games")
         .select("review")
@@ -1642,12 +1630,9 @@ export async function POST(request: NextRequest) {
       existingReview = existingGame?.review;
     }
 
-    const reviewForSave = withPreservedMasteryPlan(
-      withAchievementsListClearState(
-        body.review !== undefined ? body.review : existingReview,
-        body.achievementsList
-      ),
-      existingReview
+    const reviewForSave = withAchievementsListClearState(
+      body.review !== undefined ? body.review : existingReview,
+      body.achievementsList
     );
 
     const game = buildGameData({
@@ -1733,8 +1718,7 @@ export async function PUT(request: NextRequest) {
 
     let existingReview: unknown = undefined;
 
-    // Sempre lê o review atual: o Planejamento de Maestria (salvo à parte) não pode se perder.
-    {
+    if (body.firstJourney === undefined || body.review === undefined) {
       const { data: existingGame, error: existingGameError } = await client
         .from("games")
         .select("review")
@@ -1745,12 +1729,9 @@ export async function PUT(request: NextRequest) {
       existingReview = existingGame?.review;
     }
 
-    const reviewForSave = withPreservedMasteryPlan(
-      withAchievementsListClearState(
-        body.review !== undefined ? body.review : existingReview,
-        body.achievementsList
-      ),
-      existingReview
+    const reviewForSave = withAchievementsListClearState(
+      body.review !== undefined ? body.review : existingReview,
+      body.achievementsList
     );
 
     const updateData = buildGameData({
