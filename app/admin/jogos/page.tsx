@@ -184,14 +184,8 @@ export default function NewGamesAdminPage() {
     lastLive: { number: number; date: string; url: string } | null;
     livesError: string | null;
     achievements: Array<{ key: string; title: string; earnedDate: string | null; episode: string | null; manual: boolean; source: "manual" | "live" | "days" | null; liveUrl: string | null }>;
-    /** Conquistas que contam ainda não feitas: com alguma, o "Zerei o jogo" não libera a Maestria. */
-    masteryPending: number;
   } | null>(null);
   const [journeyPreviewError, setJourneyPreviewError] = useState("");
-  // Data do encerramento (Maestria e Emblema). Começa em hoje; troque para o dia da live.
-  const [masteryDateInput, setMasteryDateInput] = useState(() =>
-    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
-  );
   const [manualAchievementRecords, setManualAchievementRecords] = useState<
     Record<string, { episode?: string; earnedDate?: string }>
   >({});
@@ -590,7 +584,6 @@ export default function NewGamesAdminPage() {
           lastLive: payload.lastLive ?? null,
           livesError: payload.livesError ?? null,
           achievements: payload.achievements ?? [],
-          masteryPending: Number(payload.masteryPending ?? 0) || 0,
         });
       })
       .catch((error) => {
@@ -969,29 +962,17 @@ export default function NewGamesAdminPage() {
       const activating = !journeyActive(selectedGame);
 
       if (!activating) {
-        // "Zerei o jogo": o servidor conclui a Jornada e grava EP e data de cada conquista feita nela.
+        // "Publicar conquistas da Jornada": o servidor conclui a Jornada e grava EP e data de cada
+        // conquista feita nela. Não mexe na Maestria (essa é do "Zerei o jogo", no cartão das artes).
         const count = activeJourneyPreview?.achievements.length ?? 0;
-        const pending = activeJourneyPreview?.masteryPending ?? 0;
-        const masteryDate = /^\d{4}-\d{2}-\d{2}$/.test(masteryDateInput) ? masteryDateInput : "";
-        const masteryLine = pending > 0
-          ? `A Maestria Final ainda não é liberada: ${pending === 1 ? "falta 1 conquista" : "faltam " + pending + " conquistas"}.`
-          : masteryDate
-            ? `A Maestria Final e o Emblema são liberados com a data ${masteryDate.split("-").reverse().join("/")} e o EP da live desse dia.`
-            : "Escolha a data do encerramento para liberar a Maestria Final.";
-        if (pending === 0 && !masteryDate) {
-          window.alert(masteryLine);
-          return;
-        }
-        if (!window.confirm(`Zerei o jogo?
+        if (!window.confirm(`Publicar as conquistas da Jornada?
 
-A Jornada de Estreia será concluída e ${count === 1 ? "1 conquista feita nela aparece" : count + " conquistas feitas nela aparecem"} no site, com EP e data. O que você anotou à mão é mantido.
-
-${masteryLine}`)) return;
+A Jornada de Estreia será encerrada e ${count === 1 ? "1 conquista feita nela aparece" : count + " conquistas feitas nela aparecem"} no site, com EP e data. O que você anotou à mão é mantido. A Maestria Final não muda.`)) return;
         const response = await fetch("/api/admin/journey/finish", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           cache: "no-store",
-          body: JSON.stringify({ slug: selectedGame.slug, ...(pending === 0 && masteryDate ? { masteryDate } : {}) }),
+          body: JSON.stringify({ slug: selectedGame.slug }),
         });
         const payload = await response.json().catch(() => null);
         if (!response.ok || !payload?.ok) {
@@ -1467,26 +1448,14 @@ ${masteryLine}`)) return;
                               : <>Sem lives deste jogo com “DIA” ou “EP” no título{activeJourneyPreview?.livesError ? " (YouTube indisponível agora)" : ""}: cada dia de jogo é um episódio, a partir do “EP de início”. Contam os dias do mapa de atividade, os dias com conquista e os dias em que o aplicativo viu o jogo aberto.</>}
                           </p>
                         </div>
-                        <div className="flex shrink-0 flex-wrap items-center gap-2">
-                        <label className="flex flex-col text-[8px] font-black uppercase tracking-[0.16em] text-white/35">
-                          Data do encerramento
-                          <input
-                            type="date"
-                            value={masteryDateInput}
-                            onChange={(event) => setMasteryDateInput(event.target.value)}
-                            title={activeJourneyPreview?.masteryPending ? "A Maestria só é liberada quando todas as conquistas estiverem feitas." : "Data da Maestria Final e do Emblema."}
-                            className="mt-1 rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold normal-case tracking-normal text-white [color-scheme:dark]"
-                          />
-                        </label>
                         <button
                           type="button"
                           disabled={saving}
                           onClick={() => void toggleJourney()}
                           className="shrink-0 rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-100 hover:bg-emerald-400/20 disabled:opacity-50"
                         >
-                          {saving ? "Concluindo..." : "🏁 Zerei o jogo"}
+                          {saving ? "Publicando..." : "📤 Publicar conquistas da Jornada"}
                         </button>
-                        </div>
                       </div>
                       {activeJourneyPreview && activeJourneyPreview.achievements.length > 0 && (
                         <ul className="mt-3 space-y-1">

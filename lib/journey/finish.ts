@@ -4,11 +4,6 @@
 // na Jornada com o EP automático e a data. O EP vem da live do YouTube do dia (título "DIA 12",
 // "EP 12"), com o link da live; sem live do jogo, vem da contagem de dias de jogo (etapa 3).
 // O que já foi anotado à mão (EP, data, link da live) é mantido. Puro: a rota lê e grava o banco.
-//
-// Com a data da Maestria (masteryDate) e todas as conquistas que contam já feitas, o "Zerei o jogo"
-// também libera a Maestria Final: grava a data, o EP e o link da live daquele dia em
-// achievementMeta["<slug>-final-mastery"]. A data do "Zerei o jogo" vale: substitui a anterior,
-// e o EP e o link são recalculados por ela.
 import { episodeByDay, episodeLabel, startEpisodeNumber } from "../achievements/episodes.ts";
 import { liveForDate, type GameLive } from "../achievements/liveEpisodes.ts";
 
@@ -18,11 +13,7 @@ export type FinishAchievement = {
   title: string;
   status: string;
   earnedAt: string | null;
-  /** Conta para a Maestria (não escondida e válida na versão do jogo). Ausente: conta. */
-  counted?: boolean;
 };
-
-export type FinishMastery = { date: string; episode: string | null; liveUrl: string | null };
 
 export type FinishPreviewItem = {
   key: string;
@@ -50,9 +41,6 @@ export function planJourneyFinish(input: {
   /** Lives do jogo no YouTube com número de EP (vazio: só a contagem de dias). */
   lives?: GameLive[];
   now: Date;
-  /** Slug do jogo e data (AAAA-MM-DD) escolhida para liberar a Maestria Final. */
-  slug?: string;
-  masteryDate?: string | null;
 }) {
   const lives = input.lives ?? [];
   const review = isRecord(input.review) ? input.review : {};
@@ -105,27 +93,6 @@ export function planJourneyFinish(input: {
     meta[item.key] = current;
   }
 
-  // Maestria Final: só com a data escolhida e com todas as conquistas que contam já feitas.
-  const counted = input.achievements.filter((item) => item.key.trim() && item.counted !== false);
-  const masteryPending = counted.filter((item) => item.status !== "completed").length;
-  const requestedDate = text(input.masteryDate);
-  let mastery: FinishMastery | null = null;
-  if (input.slug && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && counted.length > 0 && masteryPending === 0) {
-    const key = `${input.slug}-final-mastery`;
-    const current = { ...(meta[key] ?? {}) };
-    const date = requestedDate;
-    const live = liveForDate(lives, date);
-    const episode = live ? `EP ${live.number}` : episodeLabel(episodes, date);
-    const liveUrl = live ? live.url : null;
-    current.date = date;
-    if (episode) current.episode = episode;
-    else delete current.episode;
-    if (liveUrl) current.liveUrl = liveUrl;
-    else delete current.liveUrl;
-    meta[key] = current;
-    mastery = { date, episode: episode || null, liveUrl: liveUrl || null };
-  }
-
   const achievementIds = [...new Set([...previousIds, ...preview.map((item) => item.key)])];
   const firstJourney = {
     status: "completed" as const,
@@ -139,10 +106,6 @@ export function planJourneyFinish(input: {
     review: { ...review, __firstJourney: firstJourney } as Record<string, unknown>,
     firstJourney,
     preview,
-    /** Maestria liberada agora (ou já liberada antes), ou null. */
-    mastery,
-    /** Conquistas que contam ainda não feitas: com alguma, a Maestria não é liberada. */
-    masteryPending,
     playDayCount: episodes.size,
     // Com lives do jogo, o próximo EP é a última live + 1; sem elas, o próximo dia de jogo.
     nextEpisode: lives.length
