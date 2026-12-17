@@ -18,6 +18,8 @@ export const OVERLAY_HTML = `<!doctype html>
 <body>
 <div class="stage">
   <article class="alert" id="alert" data-state="hidden" aria-live="polite">
+    <div class="plate" aria-hidden="true"></div>
+    <div class="ring" aria-hidden="true"></div>
     <div class="emblem" aria-hidden="true">
       <img id="art" alt="" hidden>
       <svg id="trophy" viewBox="0 0 64 64" width="46" height="46">
@@ -66,50 +68,93 @@ export const OVERLAY_CSS = `
 [hidden] { display: none !important; }
 html, body { margin: 0; width: 1920px; height: 1080px; background: transparent; overflow: hidden; }
 body { font-family: Inter, "Segoe UI", system-ui, sans-serif; color: var(--text); -webkit-font-smoothing: antialiased; }
-.stage { position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; padding-top: 56px; }
+.stage { position: absolute; inset: 0; display: flex; justify-content: center; align-items: flex-start; padding-top: 48px; }
 
+/*
+ * Conquista automática: "selo". Diferente dos alertas de follow/sub (cartão arredondado no centro
+ * do topo, barra vermelha lateral): aqui o alerta mora no CANTO SUPERIOR DIREITO, o ícone é um
+ * selo hexagonal que cai girando como moeda, solta uma onda, e uma placa angulada se desdobra
+ * para a esquerda a partir dele. Na saída, a placa se recolhe no selo e o selo sobe girando.
+ */
 .alert {
-  position: relative; width: 660px; min-height: 128px; display: flex; gap: 22px; align-items: center;
-  padding: 22px 28px 26px 22px; border-radius: 16px; overflow: hidden;
-  background: linear-gradient(180deg, rgba(16,18,24,.95), rgba(7,8,11,.95));
-  border: 1px solid rgba(255,255,255,.08);
-  box-shadow: 0 22px 60px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.05);
-  opacity: 0; transform: translateY(-28px) scale(.985);
+  --w: 640px; --h: 116px; --icon: 108px; --pad: 18px;
+  position: absolute; top: 40px; right: 44px; width: var(--w); height: var(--h);
+  display: flex; flex-direction: row-reverse; align-items: center; gap: 22px;
+  padding: 0 var(--pad) 0 54px; opacity: 0; perspective: 700px;
 }
-.alert::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 4px; background: var(--accent); }
-
+.plate { position: absolute; top: 10px; bottom: 10px; left: 0; right: calc(var(--pad) + var(--icon) / 2); overflow: hidden;
+  background:
+    repeating-linear-gradient(115deg, rgba(255,255,255,.025) 0 2px, transparent 2px 14px),
+    linear-gradient(90deg, rgba(8,9,12,.97), rgba(20,22,28,.97));
+  border-top: 2px solid var(--accent);
+  box-shadow: 0 18px 50px rgba(0,0,0,.55);
+  clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); }
+.plate::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 34px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--accent) 55%, transparent), transparent); }
+.plate::after { content: ""; position: absolute; top: 0; bottom: 0; width: 120px; right: -160px; transform: skewX(-24deg);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.16), transparent); }
 .emblem {
-  flex: none; width: 88px; height: 88px; border-radius: 14px; display: grid; place-items: center;
-  background: radial-gradient(circle at 50% 38%, rgba(251,44,54,.32), rgba(251,44,54,.06) 62%, transparent 70%), #0d0f14;
-  border: 1px solid rgba(251,44,54,.38);
+  position: relative; z-index: 2; flex: none; width: var(--icon); height: var(--icon); display: grid; place-items: center;
+  clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%);
+  background: linear-gradient(160deg, #ff6b72, var(--accent) 45%, #7f1016);
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--accent) 60%, transparent));
+  opacity: 0; transform-style: preserve-3d;
 }
-.emblem img { width: 100%; height: 100%; object-fit: cover; border-radius: 13px; }
-.emblem svg { fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
-.emblem .cup { stroke: #fff; fill: rgba(251,44,54,.22); }
-.emblem .handle, .emblem .stem { stroke: rgba(255,255,255,.86); }
+.emblem::before { content: ""; position: absolute; inset: 5px;
+  clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%);
+  background: radial-gradient(circle at 50% 35%, #3a0d10, #0c0d12 70%); }
+.emblem img { position: relative; width: calc(100% - 10px); height: calc(100% - 10px); object-fit: cover;
+  clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%); }
+.emblem svg { position: relative; fill: none; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.emblem .cup { stroke: #fff; fill: color-mix(in srgb, var(--accent) 40%, transparent); }
+.emblem .handle, .emblem .stem { stroke: rgba(255,255,255,.92); }
+.ring { position: absolute; z-index: 1; right: var(--pad); top: 50%; width: var(--icon); height: var(--icon); margin-top: calc(var(--icon) / -2);
+  clip-path: polygon(25% 3%, 75% 3%, 100% 50%, 75% 97%, 25% 97%, 0 50%);
+  background: radial-gradient(closest-side, transparent 72%, var(--accent) 80%, transparent 100%);
+  opacity: 0; pointer-events: none; }
 
-.body { min-width: 0; flex: 1; }
-.kicker { display: flex; align-items: center; gap: 10px; font-size: 13px; font-weight: 800; letter-spacing: .22em; text-transform: uppercase; color: var(--accent); }
-.test { font-size: 11px; letter-spacing: .14em; color: #0b0c10; background: #f59e0b; padding: 2px 7px; border-radius: 4px; }
-.name { margin: 6px 0 0; font-size: 30px; line-height: 1.15; font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; }
-.desc { margin: 6px 0 0; font-size: 17px; line-height: 1.35; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.game { margin-top: 10px; font-size: 13px; font-weight: 700; letter-spacing: .16em; text-transform: uppercase; color: rgba(244,245,247,.5); }
+.body { position: relative; z-index: 2; min-width: 0; flex: 1; text-align: right; opacity: 0; }
+.kicker { display: flex; justify-content: flex-end; align-items: center; gap: 10px; font-size: 12px; font-weight: 800; letter-spacing: .26em; text-transform: uppercase; color: var(--accent); }
+.kicker::before { content: ""; width: 8px; height: 8px; background: var(--accent); transform: rotate(45deg); }
+.test { font-size: 11px; letter-spacing: .14em; color: #0b0c10; background: #f59e0b; padding: 2px 7px; border-radius: 3px; }
+.name { margin: 4px 0 0; font-family: "Barlow Condensed", "Bahnschrift", Inter, sans-serif; font-stretch: condensed; font-variation-settings: "wdth" 75;
+  font-size: 32px; line-height: 1.05; font-weight: 700; letter-spacing: .02em; text-transform: uppercase;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.desc { margin: 3px 0 0; font-size: 14px; line-height: 1.3; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.game { margin-top: 4px; font-size: 11px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; color: rgba(244,245,247,.42);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .name:empty, .desc:empty, .game:empty { display: none; }
 
-.progress { position: absolute; left: 0; right: 0; bottom: 0; height: 3px; background: rgba(255,255,255,.06); }
-.progress span { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: left; transform: scaleX(1); }
+.progress { position: absolute; z-index: 3; left: 30px; right: calc(var(--pad) + var(--icon)); bottom: 10px; height: 2px; background: rgba(255,255,255,.06); opacity: 0; }
+.progress span { display: block; height: 100%; width: 100%; background: var(--accent); transform-origin: right; transform: scaleX(1); }
 
-.alert[data-state="enter"] { animation: alert-in var(--enter) cubic-bezier(.2,.8,.2,1) forwards; }
-.alert[data-state="enter"] .emblem { animation: emblem-in calc(var(--enter) * 1.1) cubic-bezier(.2,.9,.3,1.2) both; }
-.alert[data-state="hold"] { opacity: 1; transform: none; }
+/* Entrada: selo cai girando (0–45%), onda (35%), placa desdobra para a esquerda (40–75%), texto (65–100%). */
+.alert[data-state="enter"], .alert[data-state="hold"], .alert[data-state="exit"] { opacity: 1; }
+.alert[data-state="enter"] .emblem { animation: s-drop calc(var(--enter) * .5) cubic-bezier(.2,.8,.25,1.15) forwards; }
+.alert[data-state="enter"] .ring { animation: s-wave calc(var(--enter) * .45) ease-out calc(var(--enter) * .35) forwards; }
+.alert[data-state="enter"] .plate { animation: s-unfold calc(var(--enter) * .38) cubic-bezier(.7,0,.2,1) calc(var(--enter) * .4) forwards; }
+.alert[data-state="enter"] .body { animation: s-text calc(var(--enter) * .35) cubic-bezier(.2,.8,.2,1) calc(var(--enter) * .65) forwards; }
+.alert[data-state="hold"] .emblem { opacity: 1; transform: none; animation: s-glow 1.8s ease-in-out infinite alternate; }
+.alert[data-state="hold"] .plate { clip-path: polygon(30px 0, 100% 0, 100% 100%, 0 100%); }
+.alert[data-state="hold"] .plate::after { animation: s-shine 1.5s ease-in-out .1s 1; }
+.alert[data-state="hold"] .body, .alert[data-state="hold"] .progress { opacity: 1; }
 .alert[data-state="hold"] .progress span { animation: drain var(--hold) linear forwards; }
-.alert[data-state="exit"] { animation: alert-out var(--exit) cubic-bezier(.4,0,.6,1) forwards; }
-.alert[data-state="exit"] .progress span { transform: scaleX(0); }
+/* Saída: texto some, a placa se recolhe no selo, o selo sobe girando. */
+.alert[data-state="exit"] .emblem { opacity: 1; }
+.alert[data-state="exit"] .body { animation: x-text calc(var(--exit) * .3) ease-in forwards; }
+.alert[data-state="exit"] .plate { clip-path: polygon(30px 0, 100% 0, 100% 100%, 0 100%); animation: x-fold calc(var(--exit) * .4) cubic-bezier(.6,0,.4,1) calc(var(--exit) * .2) forwards; }
+.alert[data-state="exit"] .emblem { animation: x-rise calc(var(--exit) * .45) cubic-bezier(.5,0,.75,0) calc(var(--exit) * .55) forwards; }
 
-@keyframes alert-in { from { opacity: 0; transform: translateY(-28px) scale(.985); } to { opacity: 1; transform: none; } }
-@keyframes emblem-in { from { transform: scale(.6) rotate(-8deg); opacity: 0; } 60% { opacity: 1; } to { transform: none; opacity: 1; } }
+@keyframes s-drop { 0% { opacity: 0; transform: translateY(-90px) rotateY(0) scale(.5); } 25% { opacity: 1; } 100% { opacity: 1; transform: translateY(0) rotateY(720deg) scale(1); } }
+@keyframes s-wave { 0% { opacity: 1; transform: scale(.95); } 100% { opacity: 0; transform: scale(2.2); } }
+@keyframes s-unfold { from { clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); } to { clip-path: polygon(30px 0, 100% 0, 100% 100%, 0 100%); } }
+@keyframes s-text { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
+@keyframes s-glow { from { filter: drop-shadow(0 0 12px color-mix(in srgb, var(--accent) 45%, transparent)); } to { filter: drop-shadow(0 0 26px color-mix(in srgb, var(--accent) 80%, transparent)); } }
+@keyframes s-shine { from { right: -160px; } to { right: calc(var(--w) + 40px); } }
+@keyframes x-text { to { opacity: 0; transform: translateX(14px); } }
+@keyframes x-fold { from { clip-path: polygon(30px 0, 100% 0, 100% 100%, 0 100%); } to { clip-path: polygon(100% 0, 100% 0, 100% 100%, 100% 100%); } }
+@keyframes x-rise { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-80px) rotateY(-540deg) scale(.6); } }
 @keyframes drain { from { transform: scaleX(1); } to { transform: scaleX(0); } }
-@keyframes alert-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(-18px); } }
 
 /* Maestria (Fase 4.5): anúncio dourado, depois o cartão com o jogo e a conclusão integral. */
 .mastery { --m-enter: 2600ms; --m-hold: 9000ms; --m-exit: 1000ms; --gold: #f5c451; --gold-deep: #b7791f;
@@ -173,7 +218,7 @@ export const OVERLAY_JS = `"use strict";
   const demo = new URLSearchParams(location.search).has("demo");
   const el = document.getElementById("alert");
   const $ = (id) => document.getElementById(id);
-  let timing = { enterMs: 700, holdMs: 7000, exitMs: 600 };
+  let timing = { enterMs: 1500, holdMs: 7000, exitMs: 900 };
   let current = null;
 
   function setText(id, value) { $(id).textContent = value || ""; }

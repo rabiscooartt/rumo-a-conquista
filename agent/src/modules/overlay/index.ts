@@ -8,7 +8,7 @@ import type { SessionService } from "../session/index.ts";
 import { OverlayHub, toPresentation, type OverlayTiming, type Presentation } from "./hub.ts";
 import { OVERLAY_CSP, OVERLAY_CSS, OVERLAY_HTML, OVERLAY_JS } from "./page.ts";
 
-export const OVERLAY_DEFAULTS = { enterMs: 700, exitMs: 600 };
+export const OVERLAY_DEFAULTS = { enterMs: 1500, exitMs: 900 };
 /** Maestria: anúncio (enter) + revelação, permanência mínima maior e saída mais lenta. */
 export const MASTERY_TIMING = { enterMs: 2600, minHoldMs: 9000, exitMs: 1000 };
 export const SECRET_NAME = "Conquista secreta";
