@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent } from "react";
 import Link from "next/link";
+import { formatGameTitle, slugify } from "@/lib/useSiteGames";
 import Navbar from "@/components/Navbar";
 
 type CandidateCategory = "Em breve";
@@ -267,6 +268,57 @@ export default function GamePickerAdminPage() {
   const drawFinishTimer = useRef<number | null>(null);
   const presentationCloseTimer = useRef<number | null>(null);
   const [message, setMessage] = useState("");
+  const [addingName, setAddingName] = useState("");
+
+  // "+ Adicionar ao site": cria o jogo no site (só os dados básicos, na fila) e abre no
+  // Admin → Jogos, onde as conquistas vêm do "Sincronizar Steam". Jogo que já existe só é aberto.
+  async function addToSite(name: string) {
+    const title = formatGameTitle(name) || name.trim();
+    const slug = slugify(title);
+    if (!slug || addingName) return;
+    setAddingName(name);
+    try {
+      const listResponse = await fetch("/api/admin/games", { cache: "no-store" });
+      const list = (await listResponse.json().catch(() => null)) as { games?: { slug?: string; title?: string }[] } | null;
+      if (!listResponse.ok || !Array.isArray(list?.games)) {
+        setMessage("Não consegui conferir os jogos do site. Nada foi criado; tente de novo.");
+        return;
+      }
+      const existing = list.games.find((game) => game.slug === slug || slugify(String(game.title ?? "")) === slug);
+      if (!existing) {
+        // Sem achievementsList: o salvamento não toca em nenhuma conquista.
+        const response = await fetch("/api/admin/games", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            slug,
+            title,
+            subtitle: "",
+            status: "planned",
+            progress: 0,
+            hours: "0h",
+            currentObjective: "",
+            objective: "",
+            image: `/images/games/${slug}/banner.jpg`,
+            cardImage: `/images/games/${slug}/cover.jpg`,
+            platform: "Steam",
+            isHidden: false,
+            isDeleted: false,
+          }),
+        });
+        if (!response.ok) {
+          const payload = (await response.json().catch(() => null)) as { error?: string } | null;
+          setMessage(payload?.error || "Não foi possível adicionar o jogo ao site.");
+          return;
+        }
+      }
+      window.location.href = "/admin/jogos?slug=" + encodeURIComponent(existing?.slug || slug);
+    } catch {
+      setMessage("Não foi possível adicionar o jogo ao site. Tente de novo.");
+    } finally {
+      setAddingName("");
+    }
+  }
   const [isAddFormOpen, setIsAddFormOpen] = useState(false);
   const [newGameName, setNewGameName] = useState("");
   const [editingGameName, setEditingGameName] = useState<string | null>(null);
@@ -1147,7 +1199,7 @@ export default function GamePickerAdminPage() {
                           <p className="mt-1 break-words text-sm font-black text-white">{name}</p>
                         </div>
                         <span className="text-lg">🎲</span>
-                        <Link href={"/admin/preparar-jogo?title=" + encodeURIComponent(name)} title={"Adicionar " + name + " ao site: abre o Preparar novo jogo já buscando as conquistas"} className="shrink-0 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-black text-emerald-100 transition hover:border-emerald-300/50 hover:bg-emerald-400/15">+ Adicionar ao site</Link>
+                        <button type="button" onClick={() => void addToSite(name)} disabled={Boolean(addingName)} title={"Criar " + name + " no site e abrir no Admin → Jogos"} className="shrink-0 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-black text-emerald-100 transition hover:border-emerald-300/50 hover:bg-emerald-400/15 disabled:opacity-40">{addingName === name ? "Adicionando..." : "+ Adicionar ao site"}</button>
                         <button type="button" onClick={() => removeDrawnResult(name)} disabled={isDrawing || showWinnerAlert} title={"Retirar " + name + " dos sorteios"} aria-label={"Retirar " + name + " dos sorteios"} className="shrink-0 rounded-lg border border-amber-400/20 px-2 py-1.5 text-[10px] font-black text-amber-200/80 transition hover:border-amber-300/50 hover:bg-amber-400/10 disabled:cursor-not-allowed disabled:opacity-30">Retirar</button>
                       </div>
                     ))}
@@ -1172,7 +1224,7 @@ export default function GamePickerAdminPage() {
                           <p className="mt-1 break-words text-sm font-black text-white">{name}</p>
                         </div>
                         <span className="text-lg">🎯</span>
-                        <Link href={"/admin/preparar-jogo?title=" + encodeURIComponent(name)} title={"Adicionar " + name + " ao site: abre o Preparar novo jogo já buscando as conquistas"} className="shrink-0 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-black text-emerald-100 transition hover:border-emerald-300/50 hover:bg-emerald-400/15">+ Adicionar ao site</Link>
+                        <button type="button" onClick={() => void addToSite(name)} disabled={Boolean(addingName)} title={"Criar " + name + " no site e abrir no Admin → Jogos"} className="shrink-0 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-black text-emerald-100 transition hover:border-emerald-300/50 hover:bg-emerald-400/15 disabled:opacity-40">{addingName === name ? "Adicionando..." : "+ Adicionar ao site"}</button>
                         <button type="button" onClick={() => removeDrawnResult(name)} disabled={isDrawing || showWinnerAlert} title={"Retirar " + name + " das escolhas manuais"} aria-label={"Retirar " + name + " das escolhas manuais"} className="shrink-0 rounded-lg border border-amber-400/20 px-2 py-1.5 text-[10px] font-black text-amber-200/80 transition hover:border-amber-300/50 hover:bg-amber-400/10 disabled:cursor-not-allowed disabled:opacity-30">Retirar</button>
                       </div>
                     ))}
