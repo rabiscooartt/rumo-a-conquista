@@ -1013,6 +1013,17 @@ function PrepararJogoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [registeredSlug]);
 
+  // Vindo do Banco de Jogos ("+ Adicionar ao site"): nome preenchido e busca iniciada uma vez.
+  const titleFromBank = searchParams.get("title")?.trim() ?? "";
+  const bankSearchStarted = useRef(false);
+  useEffect(() => {
+    if (registeredSlug || !titleFromBank || bankSearchStarted.current) return;
+    bankSearchStarted.current = true;
+    setTitle(titleFromBank);
+    void search("", titleFromBank);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [registeredSlug, titleFromBank]);
+
   useEffect(() => {
     const slug = result?.game.slug ?? "";
     if (!slug) return;
