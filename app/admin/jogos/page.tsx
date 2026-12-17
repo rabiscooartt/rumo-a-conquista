@@ -159,6 +159,12 @@ function removeQueuedGameFromPickerBank(title: string) {
 export default function NewGamesAdminPage() {
   const { isLoaded, gamesList, updateGame, updateFinalMastery, updateEmblem } = useSiteGames();
   const [selectedSlug, setSelectedSlug] = useState("");
+  // Vindo do Banco de Jogos ("+ Adicionar ao site"): abre já no jogo criado.
+  useEffect(() => {
+    const slugFromUrl = new URLSearchParams(window.location.search).get("slug")?.trim();
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (slugFromUrl) setSelectedSlug(slugFromUrl);
+  }, []);
   const [search, setSearch] = useState("");
   const [saving, setSaving] = useState(false);
   const [copyingReview, setCopyingReview] = useState(false);
@@ -1073,12 +1079,6 @@ ${masteryLine}`)) return;
                     : "Restaurar dados do Mouse"}
                 </button>
               )}
-            <Link
-              href="/admin/preparar-jogo"
-              className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-red-100 transition hover:bg-red-500/20"
-            >
-              Preparar novo jogo
-            </Link>
             <Link
               href="/admin/jogos"
               className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-xs font-black uppercase tracking-[0.14em] text-white/55 transition hover:border-white/20 hover:text-white"
