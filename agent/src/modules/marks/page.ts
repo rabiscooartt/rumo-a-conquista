@@ -25,6 +25,7 @@ export const MARKS_HTML = `<!doctype html>
 <nav class="tabs" aria-label="Abas">
   <a href="/modules/marks/" aria-current="page">Marcar conquistas</a>
   <a href="/modules/capture/">Captura automática</a>
+  <a href="/modules/planning/">Planejar Maestria</a>
 </nav>
 
 <header class="hero">

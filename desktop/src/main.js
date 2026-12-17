@@ -296,9 +296,10 @@ function refreshTray() {
   tray.setToolTip(`${APP_NAME}\n${STATE_LABEL[supervisor?.state ?? "stopped"]}${lastGame ? `\nJogo: ${lastGame}` : ""}`);
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      // Só as abas "Marcar conquistas" e "Captura automática". As outras telas ficam guardadas (código e dados), sem link no app.
+      // Só as abas "Marcar conquistas", "Captura automática" e "Planejar Maestria". As outras telas ficam guardadas (código e dados), sem link no app.
       { label: "Marcar conquistas", click: () => showMain("/modules/marks/") },
       { label: "Captura automática", click: () => showMain("/modules/capture/") },
+      { label: "Planejar Maestria", click: () => showMain("/modules/planning/") },
       { label: `Marcar momento${settings.hotkey ? `  (${settings.hotkey.replace(/\+/g, " + ")})` : ""}`, click: () => void markMoment("bandeja") },
       { label: "Trocar atalho de captura…", click: () => showSettings() },
       { type: "separator" },

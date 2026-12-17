@@ -7,6 +7,7 @@ import { gamesModule } from "./games/index.ts";
 import { libraryModule } from "./library/index.ts";
 import { marksModule } from "./marks/index.ts";
 import { captureModule } from "./capture/index.ts";
+import { planningModule } from "./planning/index.ts";
 import { masteryModule } from "./mastery/index.ts";
 import { clipsModule } from "./clips/index.ts";
 import { momentsModule } from "./moments/index.ts";
@@ -25,5 +26,5 @@ import { sessionModule } from "./session/index.ts";
  * Próximos blocos: comunidade.
  */
 export function defaultModules(): AgentModule[] {
-  return [diagnosticsModule(), gamesModule(), libraryModule(), achievementsModule(), marksModule(), captureModule(), sessionModule(), masteryModule(), clipsModule(), momentsModule(), alertsModule(), overlayModule(), dockModule()];
+  return [diagnosticsModule(), gamesModule(), libraryModule(), achievementsModule(), marksModule(), captureModule(), planningModule(), sessionModule(), masteryModule(), clipsModule(), momentsModule(), alertsModule(), overlayModule(), dockModule()];
 }

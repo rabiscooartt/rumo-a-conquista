@@ -25,6 +25,7 @@ export const CAPTURE_HTML = `<!doctype html>
 <nav class="tabs" aria-label="Abas">
   <a href="/modules/marks/">Marcar conquistas</a>
   <a href="/modules/capture/" aria-current="page">Captura automática</a>
+  <a href="/modules/planning/">Planejar Maestria</a>
 </nav>
 
 <header class="hero">
