@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { finalMasteryDate } from "@/lib/achievements/finalMastery";
 import Link from "next/link";
 import { Cinzel } from "next/font/google";
 import BannerBackground from "@/components/BannerBackground";
@@ -378,9 +379,13 @@ function getGameEmblem(
   // Se a data atual estiver vazia, não reutilizamos uma data antiga da Maestria/lista manual.
   const currentAdminEmblem =
     emblem?.configured === true || game.emblemConfigured === true;
+  // Data do "Zerei o jogo" (Maestria Final): vale quando o Emblema não tem data própria.
+  const firstJourney = game.firstJourney as { achievementMeta?: Record<string, { date?: unknown } | undefined> } | undefined;
+  const masteryDate = finalMasteryDate(gameSlug, firstJourney?.achievementMeta);
   const unlockedAt = currentAdminEmblem
-    ? readText(emblem?.unlockedAt, "")
+    ? readText(emblem?.unlockedAt, "") || masteryDate
     : readText(emblem?.unlockedAt, "") ||
+      masteryDate ||
       readText(gameEmblem?.unlockedAt, "") ||
       readText(game.emblemUnlockedAt, "") ||
       readText(finalBadge?.unlockedAt, "") ||
