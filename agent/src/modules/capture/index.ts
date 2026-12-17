@@ -3,6 +3,7 @@ import { ACHIEVEMENT_UNLOCKED } from "../achievements/watcher.ts";
 import type { SiteAchievementsCache } from "../achievements/siteAchievements.ts";
 import type { GamesService } from "../games/index.ts";
 import { matchCatalog } from "../games/titles.ts";
+import { registerDemo } from "./demo.ts";
 import { CAPTURE_CSP, CAPTURE_CSS, CAPTURE_HTML, CAPTURE_JS } from "./page.ts";
 
 /*
@@ -14,9 +15,11 @@ import { CAPTURE_CSP, CAPTURE_CSS, CAPTURE_HTML, CAPTURE_JS } from "./page.ts";
 export type CaptureKind = "steam" | "emulator" | "none";
 
 export function captureModule(): AgentModule {
+  let demo: { stop(): void } | null = null;
   return {
     name: "capture",
     start(ctx) {
+      demo = registerDemo(ctx);
       const games = () => ctx.services.get<GamesService>("games");
       const site = () => ctx.services.get<SiteAchievementsCache>("siteAchievements");
 
@@ -131,6 +134,9 @@ export function captureModule(): AgentModule {
       ctx.control.route("GET", "/", () => ({ body: CAPTURE_HTML, contentType: "text/html; charset=utf-8", headers: page }));
       ctx.control.route("GET", "/capture.css", () => ({ body: CAPTURE_CSS, contentType: "text/css; charset=utf-8" }));
       ctx.control.route("GET", "/capture.js", () => ({ body: CAPTURE_JS, contentType: "text/javascript; charset=utf-8" }));
+    },
+    stop() {
+      demo?.stop();
     },
   };
 }

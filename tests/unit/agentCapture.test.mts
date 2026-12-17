@@ -11,7 +11,7 @@ import { silentLogger } from "../../agent/src/logger.ts";
 import { captureModule } from "../../agent/src/modules/capture/index.ts";
 import { CAPTURE_JS } from "../../agent/src/modules/capture/page.ts";
 import { SteamLibrary } from "../../agent/src/modules/games/steamLibrary.ts";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { ACHIEVEMENT_UNLOCKED } from "../../agent/src/modules/achievements/watcher.ts";
 
 test("captura: Steam, emulador e sem captura por jogo; últimas captadas sem as marcadas à mão", async (t) => {
@@ -98,4 +98,46 @@ test("Steam: lista os jogos instalados de todas as bibliotecas", (t) => {
   const apps = new SteamLibrary(steam).installedApps().sort((a, b) => a.appId - b.appId);
   assert.deepEqual(apps.map((a) => [a.appId, a.name]), [[287390, "Metro: Last Light Redux"], [367520, "Hollow Knight"]]);
   assert.equal(apps[0].installPath, join(other, "steamapps", "common", "Metro Last Light Redux"));
+});
+
+test("jogo de teste: grava o arquivo como o RUNE, o observador real capta e o evento sai como teste", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "agent-capture-demo-"));
+  t.after(() => setTimeout(() => { try { rmSync(root, { recursive: true, force: true }); } catch { /* temporária */ } }, 200).unref());
+  const config = loadConfig({
+    dataDir: join(root, "data"),
+    env: { RUMO_AGENT_OBS_ENABLED: "false", RUMO_AGENT_GAMES_ENABLED: "false", RUMO_AGENT_ACHIEVEMENTS_ENABLED: "false", RUMO_AGENT_CONTROL_PORT: "0", RUMO_AGENT_SITE_URL: "http://127.0.0.1:9" },
+  });
+  const agent = new Agent({ config, log: silentLogger, modules: [captureModule()] });
+  await agent.start();
+  t.after(() => agent.stop("fim"));
+  const base = `http://127.0.0.1:${agent.controlPort}/modules/capture`;
+  const post = (path: string, body: unknown = {}) => fetch(base + path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const state = async () => (await (await fetch(base + "/demo/state")).json()) as {
+    running: boolean; file: string; achievements: { id: string; inFile: boolean; event: { test: boolean } | null }[];
+  };
+
+  assert.equal((await post("/demo/unlock")).status, 409, "sem jogo aberto não conquista");
+  assert.equal((await post("/demo/start")).status, 200);
+  let s = await state();
+  assert.ok(s.running);
+  assert.ok(s.file.startsWith(join(root, "data", "teste-captura")), "arquivo fica na pasta de teste do programa");
+  assert.match(s.file, /RUNE[\\/]999999999[\\/]achievements\.ini$/);
+  assert.match(readFileSync(s.file, "utf8"), /\[TESTE_PRIMEIRO_PULO\]\r\nAchieved=0/);
+
+  assert.equal((await post("/demo/unlock", { id: "TESTE_PRIMEIRO_PULO" })).status, 200);
+  assert.match(readFileSync(s.file, "utf8"), /\[TESTE_PRIMEIRO_PULO\]\r\nAchieved=1\r\nCurProgress=0\r\nMaxProgress=0\r\nUnlockTime=[1-9]\d+/);
+  // A leitura periódica (a cada 2 s) é quem capta.
+  const deadline = Date.now() + 6000;
+  do { await new Promise((r) => setTimeout(r, 300)); s = await state(); } while (!s.achievements[0].event && Date.now() < deadline);
+  assert.equal(s.achievements[0].inFile, true);
+  assert.equal(s.achievements[0].event?.test, true, "captada e marcada como teste");
+  assert.equal(s.achievements[1].event, null, "só a conquistada vira evento");
+
+  // Nova partida: começa do zero e a mesma conquista vira evento de novo (o alerta reaparece).
+  await post("/demo/start");
+  s = await state();
+  assert.equal(s.achievements[0].event, null);
+  assert.equal(s.achievements[0].inFile, false);
+  await post("/demo/stop");
+  assert.equal((await state()).running, false);
 });

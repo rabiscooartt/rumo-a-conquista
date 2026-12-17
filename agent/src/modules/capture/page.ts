@@ -35,6 +35,26 @@ export const CAPTURE_HTML = `<!doctype html>
 </header>
 
 <main>
+  <section class="panel demo" aria-labelledby="t-demo">
+    <div class="panel-head">
+      <h2 class="panel-title" id="t-demo">Jogo de teste</h2>
+      <button type="button" class="primary" id="demo-toggle">▶ Abrir jogo de teste</button>
+    </div>
+    <p class="small">Um jogo de mentira que imita um emulador RUNE: ao conquistar algo, ele grava o arquivo de conquistas e o programa capta pelo mesmo caminho dos jogos reais, até o alerta do OBS. É só teste: nada vai para o site e nenhum jogo seu é tocado.</p>
+    <div id="demo-body" hidden>
+      <div class="demo-status" id="demo-running"><span class="live-dot"></span>Jogo de teste rodando</div>
+      <canvas id="demo-canvas" tabindex="0" width="640" height="180" aria-label="Jogo de teste: aperte espaço ou clique para pular"></canvas>
+      <div class="demo-hud">
+        <span>Pulos: <b id="demo-jumps">0</b></span>
+        <span>Correndo: <b id="demo-time">0s</b></span>
+        <span class="small">Espaço ou clique para pular</span>
+        <button type="button" class="secondary" id="demo-unlock">🏆 Pegar conquista agora</button>
+      </div>
+      <ul class="demo-list" id="demo-list"></ul>
+      <dl class="facts-list" id="demo-facts"></dl>
+    </div>
+  </section>
+
   <section class="panel" aria-labelledby="t-game">
     <h2 class="panel-title" id="t-game">Jogo</h2>
     <div class="picker">
@@ -203,6 +223,22 @@ body { padding-bottom: 24px; }
 .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; }
 .dot-steam { background: var(--green); } .dot-emu { background: var(--cyan); } .dot-none { background: rgba(255,255,255,.3); }
 @media (max-width: 560px) { .help-item dl { grid-template-columns: 1fr; gap: 2px; } .help-item dd { margin-bottom: 8px; } }
+.demo-status { display: inline-flex; align-items: center; gap: 8px; margin: 4px 0 10px; font: 700 11px var(--body); letter-spacing: .12em; text-transform: uppercase; color: var(--green); }
+.live-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--green); box-shadow: 0 0 10px var(--green); animation: pulse 1.2s infinite; }
+@keyframes pulse { 50% { opacity: .35; } }
+#demo-canvas { display: block; width: 100%; height: auto; border-radius: 12px; border: 1px solid var(--line-soft); background: #07080c; cursor: pointer; touch-action: manipulation; }
+.demo-hud { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; margin-top: 10px; font-size: 13px; color: var(--muted); }
+.demo-hud b { color: var(--text); }
+.demo-hud button { margin-left: auto; }
+.demo-list { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.demo-list li { display: grid; gap: 6px; padding: 10px 12px; border-radius: 10px; background: #0b0d12; border: 1px solid var(--line-soft); }
+.demo-list li b { font-weight: 700; }
+.demo-list li small { color: var(--faint); }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; }
+.step { font: 700 10px var(--body); letter-spacing: .08em; text-transform: uppercase; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--faint); }
+.step[data-on="1"] { color: #06140b; background: var(--green); border-color: var(--green); }
+.step[data-on="wait"] { color: #f5b942; border-color: rgba(245,185,66,.5); }
+.step[data-on="bad"] { color: #fff; background: var(--red); border-color: var(--red); }
 `;
 
 export const CAPTURE_JS = `"use strict";
@@ -407,6 +443,102 @@ export const CAPTURE_JS = `"use strict";
     $("app-settings").hidden = false;
     $("app-settings").addEventListener("click", () => window.rumoApp.openSettings());
   }
+  // ===== Jogo de teste: bonequinho que corre e pula; conquistas gravadas como o RUNE grava =====
+  const demo = { open: false, raf: 0, last: 0, y: 0, vy: 0, jumps: 0, runMs: 0, phase: 0, scroll: 0, sent: new Set(), poll: 0 };
+  const canvas = $("demo-canvas");
+  const g2 = canvas.getContext("2d");
+  const GROUND = 150;
+  function jump() {
+    if (!demo.open || demo.y > 0) return;
+    demo.vy = 520; demo.jumps += 1; $("demo-jumps").textContent = String(demo.jumps);
+    if (demo.jumps === 1) unlockDemo("TESTE_PRIMEIRO_PULO");
+    if (demo.jumps === 10) unlockDemo("TESTE_PULADOR");
+  }
+  async function unlockDemo(id) {
+    if (id && demo.sent.has(id)) return;
+    if (id) demo.sent.add(id);
+    try { const r = await post("/modules/capture/demo/unlock", id ? { id: id } : {}); if (r.id) demo.sent.add(r.id); }
+    catch (e) { say($("cap-msg"), "error", e.message); }
+    refreshDemo();
+  }
+  function drawDemo() {
+    const w = canvas.width, h = canvas.height;
+    g2.clearRect(0, 0, w, h);
+    g2.strokeStyle = "rgba(255,255,255,.18)"; g2.lineWidth = 2;
+    g2.beginPath(); g2.moveTo(0, GROUND + 1); g2.lineTo(w, GROUND + 1); g2.stroke();
+    g2.fillStyle = "rgba(255,255,255,.12)";
+    for (let x = -(demo.scroll % 40); x < w; x += 40) g2.fillRect(x, GROUND + 8, 14, 2);
+    const x = 140, feet = GROUND - demo.y, swing = demo.y > 0 ? 0.5 : Math.sin(demo.phase) * 0.7;
+    g2.strokeStyle = "#fff"; g2.lineWidth = 3; g2.lineCap = "round";
+    const hip = [x, feet - 34], neck = [x, feet - 64];
+    const line = (a, b) => { g2.beginPath(); g2.moveTo(a[0], a[1]); g2.lineTo(b[0], b[1]); g2.stroke(); };
+    line(hip, [x + Math.sin(swing) * 18, feet]);
+    line(hip, [x - Math.sin(swing) * 18, feet]);
+    line(hip, neck);
+    line([x, feet - 56], [x + Math.sin(-swing) * 16, feet - 40]);
+    line([x, feet - 56], [x - Math.sin(-swing) * 16, feet - 40]);
+    g2.beginPath(); g2.arc(x, feet - 74, 9, 0, Math.PI * 2); g2.stroke();
+    g2.fillStyle = "#fb2c36"; g2.font = "700 13px Segoe UI, sans-serif";
+    g2.fillText("RUMO À CONQUISTA · JOGO DE TESTE", 14, 22);
+  }
+  function tick(ts) {
+    if (!demo.open) return;
+    const dt = Math.min(50, ts - (demo.last || ts)); demo.last = ts;
+    demo.runMs += dt; demo.phase += dt / 90; demo.scroll += dt * 0.25;
+    if (demo.y > 0 || demo.vy > 0) { demo.vy -= 1500 * dt / 1000; demo.y = Math.max(0, demo.y + demo.vy * dt / 1000); if (demo.y === 0) demo.vy = 0; }
+    $("demo-time").textContent = Math.floor(demo.runMs / 1000) + "s";
+    if (demo.runMs >= 30000) unlockDemo("TESTE_MARATONISTA");
+    drawDemo();
+    demo.raf = requestAnimationFrame(tick);
+  }
+  const STEP_ALERT = { pending: ["wait", "Alerta na fila: abra o overlay no OBS"], retry_wait: ["wait", "Alerta esperando o OBS"], processing: ["1", "Alerta no OBS agora"], completed: ["1", "Alerta mostrado no OBS"], failed: ["bad", "Alerta falhou"], expired: ["bad", "Alerta expirou (OBS fechado)"] };
+  function step(on, text) { const s = el("span", "step", text); s.setAttribute("data-on", on); return s; }
+  async function refreshDemo() {
+    let st, obs = null;
+    try { st = await (await fetch("./demo/state", { cache: "no-store" })).json(); } catch { return; }
+    try { obs = await (await fetch("/modules/overlay/status", { cache: "no-store" })).json(); } catch { obs = null; }
+    $("demo-list").replaceChildren(...st.achievements.map((a) => {
+      const li = el("li");
+      const head = el("div"); head.append(el("b", "", a.name + " "), el("small", "", "· " + a.description + " · " + a.id));
+      const steps = el("div", "steps");
+      steps.append(step(a.inFile ? "1" : "0", a.inFile ? "1 · Gravada no arquivo" : "1 · Ainda não conquistada"));
+      steps.append(step(a.event ? "1" : a.inFile ? "wait" : "0", a.event ? "2 · Captada pelo programa" : a.inFile ? "2 · Esperando a leitura…" : "2 · Captada"));
+      if (a.event) steps.append(step(a.event.test ? "1" : "bad", a.event.test ? "3 · Teste: não vai ao site" : "3 · ATENÇÃO: não marcada como teste"));
+      if (a.event) { const al = STEP_ALERT[a.alert] || ["wait", "Alerta sendo preparado…"]; steps.append(step(al[0], "4 · " + al[1])); }
+      li.append(head, steps);
+      return li;
+    }));
+    const dl = $("demo-facts"); dl.replaceChildren();
+    fact(dl, "Arquivo", st.file);
+    fact(dl, "Última leitura", st.lastRead ? when(st.lastRead.at) + (st.lastRead.error ? " · erro: " + st.lastRead.error : " · ok") : "—", !!(st.lastRead && st.lastRead.error));
+    const clients = obs ? obs.clients : 0;
+    fact(dl, "OBS", clients > 0 ? "overlay conectado (" + clients + ")" : "overlay não conectado. No OBS: fonte Navegador com " + location.origin + "/modules/overlay/", clients === 0);
+  }
+  async function openDemo() {
+    try { await post("/modules/capture/demo/start", {}); } catch (e) { say($("cap-msg"), "error", e.message); return; }
+    Object.assign(demo, { open: true, last: 0, y: 0, vy: 0, jumps: 0, runMs: 0, sent: new Set() });
+    $("demo-jumps").textContent = "0"; $("demo-body").hidden = false; $("demo-toggle").textContent = "■ Fechar jogo de teste";
+    demo.raf = requestAnimationFrame(tick);
+    clearInterval(demo.poll); demo.poll = setInterval(refreshDemo, 1000);
+    refreshDemo();
+    canvas.focus();
+  }
+  async function closeDemo() {
+    demo.open = false; cancelAnimationFrame(demo.raf); clearInterval(demo.poll);
+    $("demo-body").hidden = true; $("demo-toggle").textContent = "▶ Abrir jogo de teste";
+    try { await post("/modules/capture/demo/stop", {}); } catch { /* já parado */ }
+  }
+  $("demo-toggle").addEventListener("click", () => (demo.open ? closeDemo() : openDemo()));
+  $("demo-unlock").addEventListener("click", () => unlockDemo(""));
+  canvas.addEventListener("pointerdown", jump);
+  document.addEventListener("keydown", (e) => {
+    if (!demo.open || e.code !== "Space") return;
+    const t = e.target; if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "BUTTON")) return;
+    e.preventDefault(); jump();
+  });
+  // Uma partida que ficou aberta ao trocar de aba é encerrada.
+  fetch("./demo/state", { cache: "no-store" }).then((r) => r.json()).then((s) => { if (s.running && !demo.open) post("/modules/capture/demo/stop", {}).catch(() => {}); }).catch(() => {});
+
   load(false).catch((e) => say($("msg"), "error", "Não foi possível carregar: " + e.message));
 })();
 `;
