@@ -4,7 +4,6 @@ import { normalizeAchievementVersion } from "@/lib/achievements/version";
 import { journeyHidesProgress, publicProgress, publicReview } from "@/lib/achievements/journeyPrivacy";
 import { loadBacklogOrders } from "@/lib/backlogOrder";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
-import { readMasteryPlan } from "@/lib/achievements/masteryPlan";
 
 const OWNER_KEY = "default";
 
@@ -135,8 +134,6 @@ export async function loadPublicCatalog({
     trophies: game.trophies ?? undefined,
     review: game.review ?? undefined,
     firstJourney: extractFirstJourney(game.review),
-    // Planejamento de Maestria (para o programa; o site público não mostra).
-    masteryPlan: readMasteryPlan(game.review),
     youtubePlaylistUrl: reviewText(game.review, "__youtubePlaylistUrl"),
     youtubeFirstLiveUrl: reviewText(game.review, "__youtubeFirstLiveUrl"),
     youtubeFirstLiveEpisode: reviewText(game.review, "__youtubeFirstLiveEpisode"),
