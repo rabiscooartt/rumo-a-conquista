@@ -296,6 +296,8 @@ export default function NewGameAchievementsEditor({
     image: game.finalBadge?.image?.trim() || "",
   }));
   const [masteryBusy, setMasteryBusy] = useState(false);
+  // Imagem que não carrega (ex.: o caminho padrão de um jogo sem arte): mostra o 💎.
+  const [masteryImageBroken, setMasteryImageBroken] = useState(false);
   const [masteryNotice, setMasteryNotice] = useState("");
   const isPirate = version === "unofficial";
   const [minimized, setMinimized] = useState<Record<string, boolean>>(() =>
@@ -829,6 +831,7 @@ export default function NewGameAchievementsEditor({
       setMasteryBusy(false);
     }
     const next = { ...mastery, image };
+    setMasteryImageBroken(false);
     setMastery(next);
     await saveMastery(next);
   }
@@ -1098,7 +1101,7 @@ export default function NewGameAchievementsEditor({
             <div className="mt-3 rounded-xl border border-red-400/30 bg-red-500/[0.05] p-3">
               <div className="flex flex-wrap items-start gap-3">
                 <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black/40">
-                  {mastery.image ? <img src={mastery.image} alt="" className="h-full w-full object-cover" /> : <span className="text-2xl opacity-55">💎</span>}
+                  {mastery.image && !masteryImageBroken ? <img src={mastery.image} alt="" className="h-full w-full object-cover" onError={() => setMasteryImageBroken(true)} /> : <span className="text-2xl opacity-55">💎</span>}
                 </div>
                 <div className="min-w-0 flex-1 space-y-2">
                   <p className="text-[9px] font-black uppercase tracking-[0.16em] text-red-200/80">Maestria Final</p>
