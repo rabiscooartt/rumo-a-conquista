@@ -427,6 +427,27 @@ export default function NewGameAchievementsEditor({
     }
   }
 
+  // Trocar o status já salva no site (sem precisar do "Salvar conquistas"). Concluída sem data
+  // recebe a de hoje; se o salvamento falhar, volta ao status anterior.
+  async function changeAchievementStatus(id: string, status: AchievementStatus) {
+    const previous = achievements;
+    const next = achievements.map((achievement) =>
+      achievement.id === id
+        ? {
+            ...achievement,
+            status,
+            ...(status === "completed" && !readText(achievement.earnedDate, "").trim() ? { earnedDate: todayInSaoPaulo() } : {}),
+          }
+        : achievement
+    );
+    setAchievements(next);
+    const ok = await saveAchievements(next);
+    if (!ok) {
+      setAchievements(previous);
+      window.alert("O status não foi salvo. Tente de novo.");
+    }
+  }
+
   async function changeAchievementRank(
     id: string,
     rank: AchievementRank
@@ -1688,7 +1709,7 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                       </label>
                       <label>
                         <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/25">Status</span>
-                        <select value={isJourneyAchievement ? "completed" : achievement.status} disabled={isJourneyAchievement} title={isJourneyAchievement ? "Esta conquista é considerada concluída pela Jornada de Estreia." : undefined} onChange={(event) => updateAchievement(achievement.id, { status: event.target.value as AchievementStatus })} className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm font-bold text-white outline-none focus:border-red-500/40 disabled:opacity-60">
+                        <select value={isJourneyAchievement ? "completed" : achievement.status} disabled={isJourneyAchievement || saving} title={isJourneyAchievement ? "Esta conquista é considerada concluída pela Jornada de Estreia." : "Salva sozinho ao trocar."} onChange={(event) => { void changeAchievementStatus(achievement.id, event.target.value as AchievementStatus); }} className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm font-bold text-white outline-none focus:border-red-500/40 disabled:opacity-60">
                           <option value="locked">Bloqueada</option>
                           <option value="progress">Em progresso</option>
                           <option value="completed">Concluída</option>
