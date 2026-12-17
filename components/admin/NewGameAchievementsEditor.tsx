@@ -316,6 +316,10 @@ export default function NewGameAchievementsEditor({
   const journeyIdSet = useMemo(() => new Set(journeyIds), [journeyIds]);
 
   const completedCount = achievements.filter((item) => item.status === "completed" || journeyIdSet.has(item.id)).length;
+  // Maestria: contam as não escondidas e, no jogo pirata, as que não são online (mesma regra do site).
+  const countedForMastery = achievements.filter((item) => !item.isHidden && !(isPirate && item.isOnline));
+  const countedTotal = countedForMastery.length;
+  const masteryPendingCount = countedForMastery.filter((item) => item.status !== "completed" && !journeyIdSet.has(item.id)).length;
 
   const journeyCount = achievements.filter((item) =>
     journeyIdSet.has(item.id)
@@ -1139,46 +1143,6 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
               ? "Nenhuma conquista cadastrada."
               : `${artParts.reduce((sum, part) => sum + part.done, 0)} de ${achievements.length} com arte · ${artParts.length} ${artParts.length === 1 ? "parte" : "partes"}${artNext ? ` · próxima: parte ${artNext.index}` : " · tudo pronto ✓"}`}
           </p>
-          {onSaveMastery && (
-            <div className="mt-3 rounded-xl border border-red-400/30 bg-red-500/[0.05] p-3">
-              <div className="flex flex-wrap items-start gap-3">
-                <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black/40">
-                  {mastery.image && !masteryImageBroken ? <img src={mastery.image} alt="" className="h-full w-full object-cover" onError={() => setMasteryImageBroken(true)} /> : <span className="text-2xl opacity-55">💎</span>}
-                </div>
-                <div className="min-w-0 flex-1 space-y-2">
-                  <p className="text-[9px] font-black uppercase tracking-[0.16em] text-red-200/80">Maestria Final</p>
-                  <input value={mastery.title} onChange={(event) => setMastery({ ...mastery, title: event.target.value })} placeholder="Nome da Maestria" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-red-400/40" />
-                  <textarea value={mastery.description} onChange={(event) => setMastery({ ...mastery, description: event.target.value })} rows={2} placeholder="Descrição da Maestria" className="w-full resize-y rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold leading-relaxed text-white outline-none placeholder:text-white/20 focus:border-red-400/40" />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <label className={"cursor-pointer rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[11px] font-black text-emerald-100" + (masteryBusy ? " pointer-events-none opacity-50" : "")}>
-                      ⬆ Enviar imagem da Maestria
-                      <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => { void sendMasteryImage(event.target.files?.[0]); event.target.value = ""; }} />
-                    </label>
-                    <button type="button" disabled={masteryBusy} onClick={() => void saveMastery()} className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[11px] font-black text-red-100 disabled:opacity-50">
-                      {masteryBusy ? "Salvando…" : "Salvar Maestria"}
-                    </button>
-                    {masteryNotice && <span className="text-[10px] font-bold text-white/60">{masteryNotice}</span>}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
-                    {masteryUnlockedAt ? (
-                      <span className="text-[11px] font-black text-emerald-200">🏆 Maestria liberada em {masteryUnlockedAt.split("-").reverse().join("/")}</span>
-                    ) : (
-                      <>
-                        <label className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.14em] text-white/40">
-                          Data do encerramento
-                          <input type="date" value={zereiDate} onChange={(event) => setZereiDate(event.target.value)} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-[11px] font-bold normal-case tracking-normal text-white [color-scheme:dark]" />
-                        </label>
-                        <button type="button" disabled={zereiBusy} onClick={() => void zereiOJogo()} title="Libera a Maestria Final e o Emblema nessa data. Precisa de todas as conquistas concluídas." className="rounded-xl border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-[11px] font-black text-amber-100 disabled:opacity-50">
-                          {zereiBusy ? "Liberando…" : "🏆 Zerei o jogo"}
-                        </button>
-                        {zereiNotice && <span className="text-[10px] font-bold text-white/60">{zereiNotice}</span>}
-                      </>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
           <div className="mt-3 space-y-2">
             {artParts.map((part) => {
               const complete = part.done === part.items.length;
@@ -1477,6 +1441,47 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
       </div>
 
       <div className="mt-4 space-y-3">
+        {/* Maestria Final: sempre no topo, fora da contagem das conquistas. */}
+        {onSaveMastery && (
+          <div className="rounded-xl border border-red-400/30 bg-red-500/[0.05] p-3">
+            <div className="flex flex-wrap items-start gap-3">
+              <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black/40">
+                {mastery.image && !masteryImageBroken ? <img src={mastery.image} alt="" className="h-full w-full object-cover" onError={() => setMasteryImageBroken(true)} /> : <span className="text-2xl opacity-55">💎</span>}
+              </div>
+              <div className="min-w-0 flex-1 space-y-2">
+                <p className="text-[9px] font-black uppercase tracking-[0.16em] text-red-200/80">Maestria Final <span className={"ml-2 normal-case tracking-normal " + (masteryUnlockedAt ? "text-emerald-300" : masteryPendingCount === 0 && countedTotal > 0 ? "text-amber-200" : "text-white/40")}>{masteryUnlockedAt ? "· liberada" : countedTotal === 0 ? "· sem conquistas ainda" : masteryPendingCount === 0 ? "· pronta para liberar" : `· bloqueada · ${masteryPendingCount === 1 ? "falta 1 conquista" : "faltam " + masteryPendingCount + " conquistas"}`}</span></p>
+                <input value={mastery.title} onChange={(event) => setMastery({ ...mastery, title: event.target.value })} placeholder="Nome da Maestria" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-red-400/40" />
+                <textarea value={mastery.description} onChange={(event) => setMastery({ ...mastery, description: event.target.value })} rows={2} placeholder="Descrição da Maestria" className="w-full resize-y rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold leading-relaxed text-white outline-none placeholder:text-white/20 focus:border-red-400/40" />
+                <div className="flex flex-wrap items-center gap-2">
+                  <label className={"cursor-pointer rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-3 py-2 text-[11px] font-black text-emerald-100" + (masteryBusy ? " pointer-events-none opacity-50" : "")}>
+                    ⬆ Enviar imagem da Maestria
+                    <input type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" onChange={(event) => { void sendMasteryImage(event.target.files?.[0]); event.target.value = ""; }} />
+                  </label>
+                  <button type="button" disabled={masteryBusy} onClick={() => void saveMastery()} className="rounded-xl border border-red-400/30 bg-red-500/10 px-3 py-2 text-[11px] font-black text-red-100 disabled:opacity-50">
+                    {masteryBusy ? "Salvando…" : "Salvar Maestria"}
+                  </button>
+                  {masteryNotice && <span className="text-[10px] font-bold text-white/60">{masteryNotice}</span>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
+                  {masteryUnlockedAt ? (
+                    <span className="text-[11px] font-black text-emerald-200">🏆 Maestria liberada em {masteryUnlockedAt.split("-").reverse().join("/")}</span>
+                  ) : (
+                    <>
+                      <label className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.14em] text-white/40">
+                        Data do encerramento
+                        <input type="date" value={zereiDate} onChange={(event) => setZereiDate(event.target.value)} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-[11px] font-bold normal-case tracking-normal text-white [color-scheme:dark]" />
+                      </label>
+                      <button type="button" disabled={zereiBusy} onClick={() => void zereiOJogo()} title="Libera a Maestria Final e o Emblema nessa data. Precisa de todas as conquistas concluídas." className="rounded-xl border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-[11px] font-black text-amber-100 disabled:opacity-50">
+                        {zereiBusy ? "Liberando…" : "🏆 Zerei o jogo"}
+                      </button>
+                      {zereiNotice && <span className="text-[10px] font-bold text-white/60">{zereiNotice}</span>}
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
         {filteredAchievements.length > 0 ? filteredAchievements.map((achievement) => {
           const isMinimized = minimized[achievement.id] ?? true;
           const index = achievements.findIndex((item) => item.id === achievement.id);
