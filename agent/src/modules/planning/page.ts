@@ -20,6 +20,7 @@ export const PLANNING_LOGIC_JS = String.raw`
     pos_campanha: ["nao_ha", "obrigatorio", "opcional", "incerto"],
     verificacao: ["verificado", "em_analise", "pendente"],
     servidores: ["ativos", "desligados", "nao_se_aplica", "incerto"],
+    certeza: ["confirmado", "a_confirmar"],
   };
   function buildPlanningPrompt(game, platform, note) {
     const name = String(game || "").trim();
@@ -39,37 +40,41 @@ export const PLANNING_LOGIC_JS = String.raw`
       "1. Quantas vezes preciso zerar a campanha. Priorize sempre o MENOR número de runs possível.",
       "   Diferencie: 1 run; 1 run + limpeza das conquistas restantes no mesmo save depois do final; 2 campanhas diferentes; 2 ou mais runs obrigatórias.",
       "   Continuar jogando no mesmo save depois do final NÃO é outra run.",
-      "   Separe o que é OBRIGATÓRIO do que é só RECOMENDADO.",
+      "   Separe o que é OBRIGATÓRIO do que é só RECOMENDADO. Se o obrigatório não for confirmado, ainda informe o recomendado.",
       "2. Depois do final, o save continua (dá para seguir fazendo as conquistas) ou preciso começar uma nova campanha? Existe algum limite que impeça fazer tudo num só save?",
       "3. Existem conquistas perdíveis (que somem se eu avançar sem fazer)? Diga só SE existem e QUANTAS. Nada sobre quais são.",
       "4. Existem conquistas online ou multijogador? Quantas? Os servidores ainda funcionam?",
       "5. Existe conteúdo depois da campanha necessário para os 100%? É obrigatório ou opcional?",
-      "6. Se houver DLC com conquistas próprias, diga só quantas e se fazem parte do 100% do jogo base na Steam.",
+      "6. Existe DLC com conquistas próprias? Quantas, e elas contam para os 100% do jogo na Steam?",
       extra ? "7. Também tenho estas metas próprias do meu projeto (considere no número de runs): " + extra : "",
       "",
       "Pesquise em guias e roadmaps de conquistas confiáveis (ex.: guias da Steam, TrueAchievements, PowerPyx, PlayStationTrophies) e cite as fontes.",
-      "Não invente: quando não tiver certeza, diga \"não confirmado\" e use \"incerto\" no bloco abaixo.",
+      "REGRAS DE CERTEZA (obrigatórias):",
+      "- Não invente. Sem informação, use null ou \"incerto\".",
+      "- Em cada item, \"certeza\" só pode ser \"confirmado\" quando 2 ou mais fontes concordam; senão, \"a_confirmar\".",
+      "- Quando as fontes discordarem de um número, informe a FAIXA (\"min\" e \"max\") em vez de escolher um.",
+      "- \"verificacao\" só pode ser \"verificado\" se TODOS os itens estiverem \"confirmado\"; com algum \"a_confirmar\", use \"em_analise\"; sem fontes, \"pendente\".",
+      "- Não se contradiga: se o save for \"incerto\", a limpeza depois do final também é null.",
       "",
       "Responda em português, em no máximo 8 linhas curtas, e TERMINE com este bloco preenchido (sem comentários dentro dele):",
       PLAN_FENCE + "json",
       JSON.stringify({
         jogo: name,
-        runs_obrigatorias: 1,
-        runs_recomendadas: 1,
-        tipo: "uma_run | run_mais_limpeza | duas_campanhas | varias_runs | incerto",
-        save: "continua | continua_com_limite | nova_campanha | incerto",
-        limpeza_depois_do_final: true,
-        perdiveis: { existe: false, quantidade: 0 },
-        online: { existe: false, quantidade: 0, servidores: "ativos | desligados | nao_se_aplica | incerto" },
-        pos_campanha: "nao_ha | obrigatorio | opcional | incerto",
+        resumo: "frase curta e direta, sem spoiler. Ex.: Zerar 1 vez e continuar no mesmo save",
+        runs: { obrigatorias: 1, recomendadas: 1, tipo: "uma_run | run_mais_limpeza | duas_campanhas | varias_runs | incerto", certeza: "confirmado | a_confirmar" },
+        save: { situacao: "continua | continua_com_limite | nova_campanha | incerto", limpeza_depois_do_final: true, certeza: "confirmado | a_confirmar" },
+        perdiveis: { existe: false, min: 0, max: 0, certeza: "confirmado | a_confirmar" },
+        online: { existe: false, min: 0, max: 0, servidores: "ativos | desligados | nao_se_aplica | incerto", certeza: "confirmado | a_confirmar" },
+        pos_campanha: { situacao: "nao_ha | obrigatorio | opcional | incerto", certeza: "confirmado | a_confirmar" },
+        dlc: { existe: false, quantidade: 0, entra_no_100: false, certeza: "confirmado | a_confirmar" },
         verificacao: "verificado | em_analise | pendente",
-        fontes: ["link ou nome do guia"],
+        fontes: ["nome do guia ou link"],
         observacao: "uma frase curta, sem spoiler",
       }, null, 2),
       PLAN_FENCE,
     ].filter((line, i, all) => line !== "" || all[i - 1] !== "").join("\n");
   }
-  /** Lê o último bloco JSON da resposta colada. Só aceita os campos e valores conhecidos. */
+  /** Lê o último bloco JSON da resposta colada. Só aceita campos e valores conhecidos e corrige contradições. */
   function parsePlan(text) {
     const src = String(text || "");
     // Primeiro os blocos cercados por crases (o último vence); senão, do primeiro "{" ao último "}".
@@ -81,26 +86,49 @@ export const PLANNING_LOGIC_JS = String.raw`
       try { raw = JSON.parse(blocks[i]); } catch { raw = null; }
     }
     if (!raw || typeof raw !== "object") return null;
+    const obj = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
     const pick = (key, value) => (PLAN_ENUMS[key].includes(value) ? value : "incerto");
-    const count = (v) => (Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : null);
+    const count = (v) => (v !== null && v !== "" && Number.isFinite(Number(v)) && Number(v) >= 0 ? Math.round(Number(v)) : null);
     const yes = (v) => (v === true ? true : v === false ? false : null);
-    const perd = raw.perdiveis && typeof raw.perdiveis === "object" ? raw.perdiveis : {};
-    const on = raw.online && typeof raw.online === "object" ? raw.online : {};
-    const ver = PLAN_ENUMS.verificacao.includes(raw.verificacao) ? raw.verificacao : "pendente";
-    return {
-      jogo: typeof raw.jogo === "string" ? raw.jogo.slice(0, 120) : "",
-      runsObrigatorias: count(raw.runs_obrigatorias),
-      runsRecomendadas: count(raw.runs_recomendadas),
-      tipo: pick("tipo", raw.tipo),
-      save: pick("save", raw.save),
-      limpeza: yes(raw.limpeza_depois_do_final),
-      perdiveis: { existe: yes(perd.existe), quantidade: count(perd.quantidade) },
-      online: { existe: yes(on.existe), quantidade: count(on.quantidade), servidores: pick("servidores", on.servidores) },
-      posCampanha: pick("pos_campanha", raw.pos_campanha),
-      verificacao: ver,
-      fontes: Array.isArray(raw.fontes) ? raw.fontes.filter((f) => typeof f === "string" && f.trim()).map((f) => f.slice(0, 200)).slice(0, 8) : [],
-      observacao: typeof raw.observacao === "string" ? raw.observacao.slice(0, 300) : "",
+    const sure = (v) => (v === "confirmado" ? "confirmado" : "a_confirmar");
+    const range = (o) => {
+      let min = count(o.min ?? o.quantidade), max = count(o.max ?? o.quantidade);
+      if (min === null) min = max;
+      if (max === null) max = min;
+      if (min !== null && max < min) [min, max] = [max, min];
+      return { min, max };
     };
+    const str = (v, n) => (typeof v === "string" ? v.trim().slice(0, n) : "");
+    const r = obj(raw.runs), s = obj(raw.save), p = obj(raw.perdiveis), o = obj(raw.online), q = obj(raw.pos_campanha), d = obj(raw.dlc);
+    const plan = {
+      jogo: str(raw.jogo, 120),
+      resumo: str(raw.resumo, 160),
+      runs: { obrigatorias: count(r.obrigatorias), recomendadas: count(r.recomendadas), tipo: pick("tipo", r.tipo), certeza: sure(r.certeza) },
+      save: { situacao: pick("save", s.situacao), limpeza: yes(s.limpeza_depois_do_final), certeza: sure(s.certeza) },
+      perdiveis: { existe: yes(p.existe), ...range(p), certeza: sure(p.certeza) },
+      online: { existe: yes(o.existe), ...range(o), servidores: pick("servidores", o.servidores), certeza: sure(o.certeza) },
+      posCampanha: { situacao: pick("pos_campanha", q.situacao), certeza: sure(q.certeza) },
+      dlc: { existe: yes(d.existe), quantidade: count(d.quantidade), entra: yes(d.entra_no_100), certeza: sure(d.certeza) },
+      verificacao: PLAN_ENUMS.verificacao.includes(raw.verificacao) ? raw.verificacao : "pendente",
+      fontes: Array.isArray(raw.fontes) ? raw.fontes.filter((f) => typeof f === "string" && f.trim()).map((f) => f.trim().slice(0, 200)).slice(0, 8) : [],
+      observacao: str(raw.observacao, 300),
+    };
+    // Contradições corrigidas aqui, não na conta da IA.
+    if (plan.save.situacao === "incerto" || plan.save.situacao === "nova_campanha") plan.save.limpeza = null;
+    if (plan.perdiveis.existe === false) Object.assign(plan.perdiveis, { min: 0, max: 0 });
+    if (plan.online.existe === false) Object.assign(plan.online, { min: 0, max: 0 });
+    const items = [plan.runs, plan.save, plan.perdiveis, plan.online, plan.posCampanha, plan.dlc];
+    // Valor incerto nunca conta como confirmado.
+    if (plan.runs.tipo === "incerto" && plan.runs.obrigatorias === null) plan.runs.certeza = "a_confirmar";
+    if (plan.save.situacao === "incerto") plan.save.certeza = "a_confirmar";
+    if (plan.perdiveis.existe === null) plan.perdiveis.certeza = "a_confirmar";
+    if (plan.online.existe === null) plan.online.certeza = "a_confirmar";
+    if (plan.posCampanha.situacao === "incerto") plan.posCampanha.certeza = "a_confirmar";
+    if (plan.dlc.existe === null) plan.dlc.certeza = "a_confirmar";
+    // "Verificado" só com tudo confirmado e com fontes; a própria IA não se dá o selo.
+    if (!plan.fontes.length) plan.verificacao = "pendente";
+    else if (plan.verificacao === "verificado" && items.some((i) => i.certeza !== "confirmado")) plan.verificacao = "em_analise";
+    return plan;
   }
 `;
 
@@ -142,7 +170,10 @@ export const PLANNING_HTML = `<!doctype html>
     </div>
     <label class="field"><span>Metas próprias do projeto (opcional)</span>
       <input id="note" type="text" placeholder="Ex.: zerar sem morrer, terminar no difícil…" autocomplete="off"></label>
-    <button type="button" class="primary" id="plan">Planejar</button>
+    <div class="actions">
+      <button type="button" class="primary" id="plan">Planejar</button>
+      <button type="button" class="secondary" id="clear">Limpar tudo</button>
+    </div>
     <div class="msg" id="msg" role="status"></div>
   </section>
 
@@ -168,12 +199,14 @@ export const PLANNING_HTML = `<!doctype html>
       <span class="tag" id="verify"></span>
     </div>
     <b class="plan-game" id="plan-game"></b>
+    <p class="plan-summary" id="plan-summary"></p>
     <div class="cards">
-      <div class="card" id="c-runs"><small>Zerar</small><b></b><span></span></div>
-      <div class="card" id="c-save"><small>Depois do final</small><b></b><span></span></div>
-      <div class="card" id="c-miss"><small>Perdíveis</small><b></b><span></span></div>
-      <div class="card" id="c-online"><small>Online</small><b></b><span></span></div>
-      <div class="card" id="c-post"><small>Pós-campanha</small><b></b><span></span></div>
+      <div class="card" id="c-runs"><small>Zerar</small><b></b><span></span><em hidden>a confirmar</em></div>
+      <div class="card" id="c-save"><small>Depois do final</small><b></b><span></span><em hidden>a confirmar</em></div>
+      <div class="card" id="c-miss"><small>Perdíveis</small><b></b><span></span><em hidden>a confirmar</em></div>
+      <div class="card" id="c-online"><small>Online</small><b></b><span></span><em hidden>a confirmar</em></div>
+      <div class="card" id="c-post"><small>Pós-campanha</small><b></b><span></span><em hidden>a confirmar</em></div>
+      <div class="card" id="c-dlc"><small>DLC</small><b></b><span></span><em hidden>a confirmar</em></div>
     </div>
     <p class="plan-note" id="plan-note"></p>
     <dl class="facts-list" id="plan-sources"></dl>
@@ -191,7 +224,12 @@ body { padding-bottom: 24px; }
 .row { display: flex; gap: 8px; flex-wrap: wrap; }
 .field { display: grid; gap: 4px; margin-top: 10px; flex: 1; }
 .field span { color: var(--faint); font: 700 10px var(--body); letter-spacing: .12em; text-transform: uppercase; }
-#plan { margin-top: 14px; }
+.actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
+.plan-summary { margin: -4px 0 12px; padding: 10px 14px; border-radius: 12px; background: rgba(251,44,54,.1); border: 1px solid rgba(251,44,54,.35);
+  font-family: var(--display); font-stretch: condensed; font-variation-settings: "wdth" 75; font-size: 22px; font-weight: 700; line-height: 1.15; }
+.plan-summary:empty { display: none; }
+.card em { justify-self: start; margin-top: 3px; font: 700 9px var(--body); font-style: normal; letter-spacing: .12em; text-transform: uppercase;
+  color: #c9ccd2; border: 1px dashed rgba(255,255,255,.3); border-radius: 999px; padding: 2px 7px; }
 textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); background: #0b0d12; color: var(--text);
   font: 12px/1.5 Consolas, monospace; }
 textarea:focus { outline: none; border-color: rgba(251,44,54,.55); }
@@ -273,44 +311,77 @@ ${PLANNING_LOGIC_JS}
 
   // Resposta colada → cartões.
   const VERIFY = { verificado: ["tag-done", "✓ Verificado"], em_analise: ["tag-queue", "Em análise"], pendente: ["tag-ghost", "Pendente de verificação"] };
-  function card(id, tone, title, text) {
-    const c = $(id); c.setAttribute("data-tone", tone);
+  /** Cartão; item sem confirmação de 2+ fontes fica cinza com o selo "a confirmar". */
+  function card(id, tone, title, text, certeza) {
+    const c = $(id);
+    const unsure = certeza !== "confirmado";
+    c.setAttribute("data-tone", unsure ? "unknown" : tone);
     c.querySelector("b").textContent = title; c.querySelector("span").textContent = text || "";
+    c.querySelector("em").hidden = !unsure || title === "Não confirmado";
   }
   const n = (v, one, many) => (v === 1 ? "1 " + one : v + " " + many);
+  const faixa = (r, one, many) => (r.min === null ? "Existem" : r.min === r.max ? n(r.min, one, many) : r.min + " a " + r.max + " " + many);
   function renderPlan(p) {
     $("plan-panel").hidden = !p;
     if (!p) return;
     $("plan-game").textContent = p.jogo || search.value.trim();
     const v = VERIFY[p.verificacao]; $("verify").className = "tag " + v[0]; $("verify").textContent = v[1];
 
-    const req = p.runsObrigatorias, rec = p.runsRecomendadas;
-    const TIPO = { uma_run: "Uma run basta.", run_mais_limpeza: "Uma run e depois limpeza no mesmo save.", duas_campanhas: "Duas campanhas diferentes.", varias_runs: "Mais de uma run obrigatória.", incerto: "Não confirmado." };
-    if (p.tipo === "incerto" || req === null) card("c-runs", "unknown", "Não confirmado", TIPO[p.tipo]);
-    else card("c-runs", req <= 1 ? "good" : "warn", n(req, "vez", "vezes") + (p.tipo === "run_mais_limpeza" ? " + limpeza" : ""),
-      TIPO[p.tipo] + (rec !== null && rec > req ? " Recomendado: " + n(rec, "run", "runs") + " (não obrigatório)." : ""));
+    // Resposta direta, no topo: o resumo da IA ou montado a partir dos cartões.
+    const r = p.runs;
+    const auto = r.obrigatorias !== null
+      ? "Zerar " + n(r.obrigatorias, "vez", "vezes") + (p.save.situacao === "continua" || r.tipo === "run_mais_limpeza" ? " e continuar no mesmo save" : "")
+      : r.recomendadas !== null ? "Recomendado: zerar " + n(r.recomendadas, "vez", "vezes") + " (obrigatório a confirmar)" : "Quantidade de runs a confirmar";
+    $("plan-summary").textContent = p.resumo || auto;
+
+    const TIPO = { uma_run: "Uma run basta.", run_mais_limpeza: "Uma run e depois limpeza no mesmo save.", duas_campanhas: "Duas campanhas diferentes.", varias_runs: "Mais de uma run obrigatória.", incerto: "" };
+    if (r.obrigatorias !== null) {
+      card("c-runs", r.obrigatorias <= 1 ? "good" : "warn", n(r.obrigatorias, "vez", "vezes") + (r.tipo === "run_mais_limpeza" ? " + limpeza" : ""),
+        TIPO[r.tipo] + (r.recomendadas !== null && r.recomendadas > r.obrigatorias ? " Recomendado: " + n(r.recomendadas, "run", "runs") + " (não obrigatório)." : ""), r.certeza);
+    } else if (r.recomendadas !== null) {
+      card("c-runs", "warn", "Recomendado: " + n(r.recomendadas, "vez", "vezes"), "O mínimo obrigatório não foi confirmado. " + TIPO[r.tipo], "a_confirmar");
+    } else card("c-runs", "unknown", "Não confirmado", TIPO[r.tipo], "a_confirmar");
 
     const SAVE = { continua: ["good", "Save continua", "Dá para seguir fazendo as conquistas depois do final."], continua_com_limite: ["warn", "Continua, com limite", "Algumas conquistas pedem outro caminho ou outra campanha."], nova_campanha: ["bad", "Nova campanha", "Depois do final, precisa começar de novo."], incerto: ["unknown", "Não confirmado", ""] };
-    const s = SAVE[p.save]; card("c-save", s[0], s[1], s[2] + (p.limpeza === true && p.save !== "nova_campanha" ? " Limpeza depois do final: sim." : ""));
+    const s = SAVE[p.save.situacao];
+    card("c-save", s[0], s[1], s[2] + (p.save.limpeza === true ? " Limpeza depois do final: sim." : ""), p.save.certeza);
 
     const m = p.perdiveis;
-    if (m.existe === true) card("c-miss", "warn", m.quantidade ? n(m.quantidade, "perdível", "perdíveis") : "Existem", "Algumas exigem atenção durante a campanha.");
-    else if (m.existe === false) card("c-miss", "good", "Nenhuma", "Nada se perde ao avançar.");
-    else card("c-miss", "unknown", "Não confirmado", "");
+    if (m.existe === true) card("c-miss", "warn", faixa(m, "perdível", "perdíveis"), (m.min !== m.max ? "As fontes divergem no número. " : "") + "Algumas exigem atenção durante a campanha.", m.certeza);
+    else if (m.existe === false) card("c-miss", "good", "Nenhuma", "Nada se perde ao avançar.", m.certeza);
+    else card("c-miss", "unknown", "Não confirmado", "", "a_confirmar");
 
     const o = p.online;
     const SERV = { ativos: "Servidores ativos.", desligados: "Servidores desligados: podem ser impossíveis.", nao_se_aplica: "", incerto: "Servidores: não confirmado." };
-    if (o.existe === true) card("c-online", o.servidores === "desligados" ? "bad" : "warn", o.quantidade ? n(o.quantidade, "online", "online") : "Existem", SERV[o.servidores]);
-    else if (o.existe === false) card("c-online", "good", "Nenhuma", "Tudo dá para fazer sozinho.");
-    else card("c-online", "unknown", "Não confirmado", "");
+    if (o.existe === true) card("c-online", o.servidores === "desligados" ? "bad" : "warn", faixa(o, "online", "online"), SERV[o.servidores], o.certeza);
+    else if (o.existe === false) card("c-online", "good", "Nenhuma", "Tudo dá para fazer sozinho.", o.certeza);
+    else card("c-online", "unknown", "Não confirmado", "", "a_confirmar");
 
     const POST = { nao_ha: ["good", "Não precisa", "Tudo sai durante a campanha."], obrigatorio: ["warn", "Obrigatório", "Há conteúdo depois do final necessário para os 100%."], opcional: ["good", "Opcional", "Existe, mas não é necessário para os 100%."], incerto: ["unknown", "Não confirmado", ""] };
-    const q = POST[p.posCampanha]; card("c-post", q[0], q[1], q[2]);
+    const q = POST[p.posCampanha.situacao]; card("c-post", q[0], q[1], q[2], p.posCampanha.certeza);
+
+    const d = p.dlc;
+    if (d.existe === true) {
+      const conta = d.entra === true ? "Entra nos 100%." : d.entra === false ? "Não entra nos 100% do jogo base." : "Se entra nos 100%: a confirmar.";
+      card("c-dlc", d.entra === true ? "warn" : "good", d.quantidade !== null ? n(d.quantidade, "conquista", "conquistas") : "Existe", conta, d.certeza);
+    } else if (d.existe === false) card("c-dlc", "good", "Nenhuma", "Sem conquistas de DLC.", d.certeza);
+    else card("c-dlc", "unknown", "Não confirmado", "", "a_confirmar");
 
     $("plan-note").textContent = p.observacao;
     const dl = $("plan-sources"); dl.replaceChildren();
     p.fontes.forEach((f, i) => { dl.append(el("dt", "", i ? "" : "Fontes")); dl.append(el("dd", "", f)); });
   }
+  // Limpar tudo: volta a aba ao começo para planejar outro jogo.
+  $("clear").addEventListener("click", () => {
+    search.value = ""; $("note").value = ""; $("platform").value = "PC (Steam)";
+    $("prompt").value = ""; $("answer").value = "";
+    renderPlan(null);
+    $("prompt-panel").hidden = true; $("answer-panel").hidden = true;
+    say($("msg"), "ok", ""); say($("answer-msg"), "ok", "");
+    history.replaceState(null, "", location.pathname);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    search.focus();
+  });
   $("answer").addEventListener("input", () => {
     const text = $("answer").value.trim();
     if (!text) { renderPlan(null); say($("answer-msg"), "ok", ""); return; }
