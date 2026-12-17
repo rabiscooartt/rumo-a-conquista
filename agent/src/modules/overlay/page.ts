@@ -3,7 +3,7 @@
  * Mesma origem da API local; sem token. Recebe apresentações por SSE (./events) e confirma
  * início/fim por POST ./ack com o nonce da apresentação. Texto sempre via textContent.
  * ?demo=1 repete um alerta de exemplo só na página (sem falar com a fila), para posicionar;
- * ?demo=mastery faz o mesmo com a apresentação de Maestria.
+ * ?demo=mastery faz o mesmo com a apresentação de Maestria. Na demonstração o som só toca com &som.
  */
 export const OVERLAY_CSP =
   "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data: https:; base-uri 'none'; form-action 'none'";
@@ -225,6 +225,39 @@ export const OVERLAY_JS = `"use strict";
 
   const mastery = document.getElementById("mastery");
 
+  // Som próprio, gerado aqui mesmo (sem arquivo): diferente dos sons de follow/sub.
+  // Conquista: um "tlin" de cristal subindo, que acompanha o selo caindo. Maestria: arpejo mais longo e grave.
+  let audio = null;
+  function tone(ctx, out, freq, at, len, type, gain) {
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, at);
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(gain, at + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + len);
+    o.connect(g); g.connect(out); o.start(at); o.stop(at + len + 0.05);
+  }
+  function chime(kind) {
+    if (demo && !new URLSearchParams(location.search).has("som")) return;
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      const ctx = audio, t = ctx.currentTime + 0.05;
+      const out = ctx.createGain(); out.gain.value = 0.5;
+      const echo = ctx.createDelay(); echo.delayTime.value = 0.16;
+      const fb = ctx.createGain(); fb.gain.value = 0.28;
+      out.connect(ctx.destination); out.connect(echo); echo.connect(fb); fb.connect(echo); echo.connect(ctx.destination);
+      if (kind === "mastery") {
+        [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => { tone(ctx, out, f, t + i * 0.13, 1.4, "triangle", 0.32); tone(ctx, out, f * 2, t + i * 0.13, 0.6, "sine", 0.08); });
+        tone(ctx, out, 261.63, t, 2.2, "sine", 0.22);
+      } else {
+        // Dó#6 → Sol#6 → Dó#7: subida curta e brilhante, como um selo batendo.
+        [[1108.7, 0], [1661.2, 0.09], [2217.5, 0.18]].forEach(([f, d]) => { tone(ctx, out, f, t + d, 0.9, "sine", 0.3); tone(ctx, out, f * 1.5, t + d, 0.35, "triangle", 0.06); });
+        tone(ctx, out, 277.18, t, 0.5, "triangle", 0.18);
+      }
+    } catch (e) { /* sem áudio: o alerta aparece mesmo assim */ }
+  }
+
+
   function clear() {
     if (current) current.timers.forEach(clearTimeout);
     current = null;
@@ -275,6 +308,7 @@ export const OVERLAY_JS = `"use strict";
     }
     $("m-test").hidden = !presentation.isTest;
     run(mastery, "--m-", nonce, onStarted, onEnded);
+    chime("mastery");
   }
 
   function show(presentation, nonce, onStarted, onEnded) {
@@ -298,6 +332,7 @@ export const OVERLAY_JS = `"use strict";
     setText("game", presentation.gameTitle);
     $("test").hidden = !presentation.isTest;
     run(el, "--", nonce, onStarted, onEnded);
+    chime("achievement");
   }
 
   async function ack(nonce, phase) {
