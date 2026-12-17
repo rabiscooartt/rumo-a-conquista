@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { finalMasteryDate } from "@/lib/achievements/finalMastery";
 import {
   type FlexibleAchievementInput,
   type SiteGame,
@@ -298,6 +299,13 @@ export default function NewGameAchievementsEditor({
   const [masteryBusy, setMasteryBusy] = useState(false);
   // Imagem que não carrega (ex.: o caminho padrão de um jogo sem arte): mostra o 💎.
   const [masteryImageBroken, setMasteryImageBroken] = useState(false);
+  // "Zerei o jogo" (platina): libera a Maestria e o Emblema na data escolhida. Separado da Jornada.
+  const masteryUnlockedAt = finalMasteryDate(game.slug, game.firstJourney?.achievementMeta);
+  const [zereiDate, setZereiDate] = useState(() =>
+    new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date())
+  );
+  const [zereiBusy, setZereiBusy] = useState(false);
+  const [zereiNotice, setZereiNotice] = useState("");
   const [masteryNotice, setMasteryNotice] = useState("");
   const isPirate = version === "unofficial";
   const [minimized, setMinimized] = useState<Record<string, boolean>>(() =>
@@ -836,6 +844,40 @@ export default function NewGameAchievementsEditor({
     await saveMastery(next);
   }
 
+  async function zereiOJogo() {
+    if (zereiBusy) return;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(zereiDate)) {
+      setZereiNotice("Escolha a data do encerramento.");
+      return;
+    }
+    const shown = zereiDate.split("-").reverse().join("/");
+    if (!window.confirm(`Zerei o jogo?
+
+A Maestria Final e o Emblema serão liberados com a data ${shown} e o EP da live desse dia.
+Só funciona com todas as conquistas concluídas e salvas.`)) return;
+    setZereiBusy(true);
+    setZereiNotice("Liberando a Maestria…");
+    try {
+      const response = await fetch("/api/admin/mastery-unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ slug: game.slug, date: zereiDate }),
+      });
+      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!response.ok || !payload?.ok) {
+        setZereiNotice(payload?.error || "Não foi possível liberar a Maestria. Tente de novo.");
+        return;
+      }
+      // Recarrega para o Admin não regravar a Jornada antiga (sem a data) num próximo salvamento.
+      window.location.reload();
+    } catch {
+      setZereiNotice("Não foi possível liberar a Maestria. Tente de novo.");
+    } finally {
+      setZereiBusy(false);
+    }
+  }
+
   function closeArtUpload() {
     artUpload?.rows.forEach((row) => URL.revokeObjectURL(row.url));
     setArtUpload(null);
@@ -1116,6 +1158,22 @@ export default function NewGameAchievementsEditor({
                       {masteryBusy ? "Salvando…" : "Salvar Maestria"}
                     </button>
                     {masteryNotice && <span className="text-[10px] font-bold text-white/60">{masteryNotice}</span>}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
+                    {masteryUnlockedAt ? (
+                      <span className="text-[11px] font-black text-emerald-200">🏆 Maestria liberada em {masteryUnlockedAt.split("-").reverse().join("/")}</span>
+                    ) : (
+                      <>
+                        <label className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.14em] text-white/40">
+                          Data do encerramento
+                          <input type="date" value={zereiDate} onChange={(event) => setZereiDate(event.target.value)} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-[11px] font-bold normal-case tracking-normal text-white [color-scheme:dark]" />
+                        </label>
+                        <button type="button" disabled={zereiBusy} onClick={() => void zereiOJogo()} title="Libera a Maestria Final e o Emblema nessa data. Precisa de todas as conquistas concluídas." className="rounded-xl border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-[11px] font-black text-amber-100 disabled:opacity-50">
+                          {zereiBusy ? "Liberando…" : "🏆 Zerei o jogo"}
+                        </button>
+                        {zereiNotice && <span className="text-[10px] font-bold text-white/60">{zereiNotice}</span>}
+                      </>
+                    )}
                   </div>
                 </div>
               </div>

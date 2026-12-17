@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import type { AchievementRow, AchievementSyncStore, ProgressRow } from "@/lib/agentSync/achievementUnlock";
 import type { GameVersionStore } from "@/lib/agentSync/gameVersion";
 import type { JourneyStore } from "@/lib/agentSync/journey";
+import type { MasteryStore } from "@/lib/agentSync/mastery";
 import { loadJourneyFinishInputs } from "@/lib/journey/finishInputs";
 import type { PlayDayStore } from "@/lib/agentSync/playDay";
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
@@ -162,15 +163,33 @@ export function supabaseJourneyStore(): JourneyStore {
       const { achievements, playDays, lives } = await loadJourneyFinishInputs(client, slug, String(game?.title ?? ""), game?.achievement_version);
       return { achievements, playDays, lives };
     },
-    async setEmblemDate(slug, date) {
-      const { data, error } = await client.from("games").select("emblem").eq("slug", slug).maybeSingle();
+  };
+}
+
+/** "Zerei o jogo" (Maestria Final): lê o jogo e as conquistas; grava review e emblema juntos. */
+export function supabaseMasteryStore(): MasteryStore {
+  const client = createAdminSupabaseClient();
+  return {
+    async getGame(slug) {
+      const { data, error } = await client.from("games").select("slug, review, emblem, is_deleted").eq("slug", slug).maybeSingle();
       if (error) throw error;
-      const emblem = (data as { emblem?: unknown } | null)?.emblem;
-      if (!emblem || typeof emblem !== "object" || Array.isArray(emblem)) return;
-      const record = emblem as Record<string, unknown>;
-      if (record.unlockedAt === date) return;
-      const { error: updateError } = await client.from("games").update({ emblem: { ...record, unlockedAt: date } }).eq("slug", slug);
-      if (updateError) throw updateError;
+      const row = data as { is_deleted?: boolean; review?: unknown; emblem?: unknown } | null;
+      if (!row || row.is_deleted === true) return undefined;
+      return { review: row.review ?? null, emblem: row.emblem ?? null };
+    },
+    async inputs(slug) {
+      const { data, error } = await client.from("games").select("title, achievement_version").eq("slug", slug).maybeSingle();
+      if (error) throw error;
+      const game = data as { title?: string; achievement_version?: string } | null;
+      const { achievements, playDays, lives } = await loadJourneyFinishInputs(client, slug, String(game?.title ?? ""), game?.achievement_version);
+      return { achievements, playDays, lives };
+    },
+    async save(slug, update) {
+      const { error } = await client
+        .from("games")
+        .update({ review: update.review, ...(update.emblem !== undefined ? { emblem: update.emblem } : {}) })
+        .eq("slug", slug);
+      if (error) throw error;
     },
   };
 }
