@@ -81,3 +81,18 @@ test("página: três abas, texto sem innerHTML", () => {
   assert.match(PLANNING_HTML, /Marcar conquistas[\s\S]*Captura automática[\s\S]*Planejar Maestria/);
   assert.doesNotMatch(PLANNING_JS, /innerHTML/);
 });
+
+test("runs: o tipo descreve o obrigatório e a expansão no mesmo save não é outra run", () => {
+  const prompt = logic.buildPlanningPrompt("Monster Hunter: World", "", "");
+  assert.match(prompt, /expansão ou DLC jogada em sequência no MESMO save também NÃO é outra run/);
+  assert.match(prompt, /"resumo" tem que bater com runs\.obrigatorias/);
+  // O caso do Crisol: 1 obrigatória classificada como "duas campanhas".
+  const crisol = logic.parsePlan(JSON.stringify({ runs: { obrigatorias: 1, recomendadas: 2, tipo: "duas_campanhas" }, save: { situacao: "continua_com_limite" } }))!;
+  assert.equal(crisol.runs.tipo, "uma_run");
+  assert.equal(crisol.runs.recomendadas, 2);
+  const sem = logic.parsePlan(JSON.stringify({ runs: { obrigatorias: 1, tipo: "varias_runs" }, save: { situacao: "continua", limpeza_depois_do_final: true } }))!;
+  assert.equal(sem.runs.tipo, "run_mais_limpeza", "com limpeza no mesmo save");
+  assert.equal(sem.runs.recomendadas, 2, "o 2 do tipo vira recomendado");
+  const duas = logic.parsePlan(JSON.stringify({ runs: { obrigatorias: 2, tipo: "uma_run" } }))!;
+  assert.equal(duas.runs.tipo, "duas_campanhas");
+});

@@ -40,6 +40,8 @@ export const PLANNING_LOGIC_JS = String.raw`
       "1. Quantas vezes preciso zerar a campanha. Priorize sempre o MENOR número de runs possível.",
       "   Diferencie: 1 run; 1 run + limpeza das conquistas restantes no mesmo save depois do final; 2 campanhas diferentes; 2 ou mais runs obrigatórias.",
       "   Continuar jogando no mesmo save depois do final NÃO é outra run.",
+      "   A campanha de uma expansão ou DLC jogada em sequência no MESMO save também NÃO é outra run (jogo base + expansão no mesmo save = 1 run).",
+      "   Só conte uma run a mais quando for preciso COMEÇAR DO ZERO (novo save, nova campanha ou New Game+ obrigatório).",
       "   Separe o que é OBRIGATÓRIO do que é só RECOMENDADO. Se o obrigatório não for confirmado, ainda informe o recomendado.",
       "2. Depois do final, o save continua (dá para seguir fazendo as conquistas) ou preciso começar uma nova campanha? Existe algum limite que impeça fazer tudo num só save?",
       "3. Existem conquistas perdíveis (que somem se eu avançar sem fazer)? Diga só SE existem e QUANTAS. Nada sobre quais são.",
@@ -55,6 +57,8 @@ export const PLANNING_LOGIC_JS = String.raw`
       "- Quando as fontes discordarem de um número, informe a FAIXA (\"min\" e \"max\") em vez de escolher um.",
       "- \"verificacao\" só pode ser \"verificado\" se TODOS os itens estiverem \"confirmado\"; com algum \"a_confirmar\", use \"em_analise\"; sem fontes, \"pendente\".",
       "- Não se contradiga: se o save for \"incerto\", a limpeza depois do final também é null.",
+      "- \"tipo\" descreve o OBRIGATÓRIO: com runs.obrigatorias = 1, use \"uma_run\" ou \"run_mais_limpeza\"; \"duas_campanhas\" e \"varias_runs\" só com 2 ou mais obrigatórias. O recomendado vai só em runs.recomendadas.",
+      "- O \"resumo\" tem que bater com runs.obrigatorias e runs.recomendadas (ex.: \"Zerar 1 vez; 2 recomendadas por segurança\").",
       "",
       "Responda em português, em no máximo 8 linhas curtas, e TERMINE com este bloco preenchido (sem comentários dentro dele):",
       PLAN_FENCE + "json",
@@ -118,6 +122,15 @@ export const PLANNING_LOGIC_JS = String.raw`
     if (plan.perdiveis.existe === false) Object.assign(plan.perdiveis, { min: 0, max: 0 });
     if (plan.online.existe === false) Object.assign(plan.online, { min: 0, max: 0 });
     const items = [plan.runs, plan.save, plan.perdiveis, plan.online, plan.posCampanha, plan.dlc];
+    // O tipo descreve o obrigatório: 1 obrigatória não pode ser "duas campanhas" (o 2 é só recomendado).
+    const multi = plan.runs.tipo === "duas_campanhas" || plan.runs.tipo === "varias_runs";
+    if (plan.runs.obrigatorias !== null && plan.runs.obrigatorias <= 1 && multi) {
+      plan.runs.tipo = plan.save.limpeza === true ? "run_mais_limpeza" : "uma_run";
+      if (plan.runs.recomendadas === null || plan.runs.recomendadas < 2) plan.runs.recomendadas = 2;
+    }
+    if (plan.runs.obrigatorias !== null && plan.runs.obrigatorias >= 2 && (plan.runs.tipo === "uma_run" || plan.runs.tipo === "run_mais_limpeza")) {
+      plan.runs.tipo = plan.runs.obrigatorias === 2 ? "duas_campanhas" : "varias_runs";
+    }
     // Valor incerto nunca conta como confirmado.
     if (plan.runs.tipo === "incerto" && plan.runs.obrigatorias === null) plan.runs.certeza = "a_confirmar";
     if (plan.save.situacao === "incerto") plan.save.certeza = "a_confirmar";
@@ -336,8 +349,10 @@ ${PLANNING_LOGIC_JS}
 
     const TIPO = { uma_run: "Uma run basta.", run_mais_limpeza: "Uma run e depois limpeza no mesmo save.", duas_campanhas: "Duas campanhas diferentes.", varias_runs: "Mais de uma run obrigatória.", incerto: "" };
     if (r.obrigatorias !== null) {
-      card("c-runs", r.obrigatorias <= 1 ? "good" : "warn", n(r.obrigatorias, "vez", "vezes") + (r.tipo === "run_mais_limpeza" ? " + limpeza" : ""),
-        TIPO[r.tipo] + (r.recomendadas !== null && r.recomendadas > r.obrigatorias ? " Recomendado: " + n(r.recomendadas, "run", "runs") + " (não obrigatório)." : ""), r.certeza);
+      const extra = r.recomendadas !== null && r.recomendadas > r.obrigatorias;
+      card("c-runs", r.obrigatorias <= 1 && !extra ? "good" : "warn",
+        n(r.obrigatorias, "vez", "vezes") + (r.tipo === "run_mais_limpeza" ? " + limpeza" : "") + (extra ? " (" + r.recomendadas + " recomendadas)" : ""),
+        TIPO[r.tipo] + (extra ? " " + (r.recomendadas === 2 ? "Duas" : r.recomendadas) + " são recomendadas por segurança (não obrigatório)." : ""), r.certeza);
     } else if (r.recomendadas !== null) {
       card("c-runs", "warn", "Recomendado: " + n(r.recomendadas, "vez", "vezes"), "O mínimo obrigatório não foi confirmado. " + TIPO[r.tipo], "a_confirmar");
     } else card("c-runs", "unknown", "Não confirmado", TIPO[r.tipo], "a_confirmar");
