@@ -159,6 +159,7 @@ function removeQueuedGameFromPickerBank(title: string) {
 export default function NewGamesAdminPage() {
   const { isLoaded, gamesList, updateGame, updateFinalMastery, updateEmblem } = useSiteGames();
   const [selectedSlug, setSelectedSlug] = useState("");
+  const [removingGame, setRemovingGame] = useState(false);
   // Vindo do Banco de Jogos ("+ Adicionar ao site"): abre já no jogo criado.
   useEffect(() => {
     const slugFromUrl = new URLSearchParams(window.location.search).get("slug")?.trim();
@@ -955,6 +956,42 @@ export default function NewGamesAdminPage() {
     }
   }
 
+
+  // "Remover jogo": apaga de vez do site (jogo, conquistas, progresso, Maestria e Emblema).
+  // Pede o nome do jogo para confirmar; depois recarrega o Admin com a lista atualizada.
+  async function removeSelectedGame() {
+    if (!selectedGame || removingGame) return;
+    const typed = window.prompt(`Remover "${selectedGame.title}" do site?
+
+Apaga o jogo, todas as conquistas, a Maestria e o Emblema. Não dá para desfazer.
+As contagens do site (jogos, conquistas, emblemas) se atualizam sozinhas.
+
+Para confirmar, digite o nome do jogo:`);
+    if (typed === null) return;
+    if (typed.trim().toLocaleLowerCase("pt-BR") !== selectedGame.title.trim().toLocaleLowerCase("pt-BR")) {
+      window.alert("O nome não confere. Nada foi removido.");
+      return;
+    }
+    setRemovingGame(true);
+    try {
+      const response = await fetch("/api/admin/games", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ slug: selectedGame.slug, action: "purge" }),
+      });
+      const payload = (await response.json().catch(() => null)) as { ok?: boolean; error?: string } | null;
+      if (!response.ok || !payload?.ok) {
+        window.alert(payload?.error || "Não foi possível remover o jogo.");
+        return;
+      }
+      window.location.href = "/admin/jogos";
+    } catch {
+      window.alert("Não foi possível remover o jogo. Tente de novo.");
+    } finally {
+      setRemovingGame(false);
+    }
+  }
   async function toggleJourney() {
     if (!selectedGame) return;
     setSaving(true);
@@ -1120,6 +1157,7 @@ A Jornada de Estreia será encerrada e ${count === 1 ? "1 conquista feita nela a
                       <span className="rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[8px] font-black uppercase tracking-[0.14em] text-white/45">{statusLabel(selectedGame.status)}</span>
                       <span className={journeyActive(selectedGame) ? "rounded-full border border-red-500/20 bg-red-500/[0.06] px-3 py-1.5 text-[8px] font-black uppercase tracking-[0.14em] text-red-300" : "rounded-full border border-white/10 bg-white/[0.03] px-3 py-1.5 text-[8px] font-black uppercase tracking-[0.14em] text-white/35"}>Jornada {journeyActive(selectedGame) ? "Ativa" : "Desativada"}</span>
                       <Link href={`/admin/preparar-jogo?slug=${encodeURIComponent(selectedGame.slug)}`} className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-2 text-[9px] font-black uppercase tracking-[0.12em] text-red-100 transition hover:bg-red-500/20">Preparar conquistas</Link>
+                      <button type="button" disabled={removingGame} onClick={() => void removeSelectedGame()} title="Apaga o jogo, as conquistas, a Maestria e o Emblema do site" className="rounded-xl border border-white/15 bg-white/[0.03] px-4 py-2 text-[9px] font-black uppercase tracking-[0.12em] text-white/60 transition hover:border-red-500/40 hover:bg-red-500/15 hover:text-red-100 disabled:opacity-50">{removingGame ? "Removendo…" : "🗑 Remover jogo"}</button>
                     </div>
                   </div>
                 </section>

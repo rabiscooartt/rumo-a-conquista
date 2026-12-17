@@ -1806,7 +1806,7 @@ export async function DELETE(request: NextRequest) {
   try {
     const body = (await request.json()) as {
       slug?: string;
-      action?: "hide" | "delete" | "restore";
+      action?: "hide" | "delete" | "restore" | "purge";
     };
 
     const slug = normalizeSlug(body.slug);
@@ -1820,6 +1820,28 @@ export async function DELETE(request: NextRequest) {
 
     const action = body.action ?? "delete";
     const client = createAdminSupabaseClient();
+
+    // "Remover jogo do site": apaga de vez o jogo, as conquistas e o progresso delas
+    // (o progresso e os dias de jogo saem em cascata). Emblema e Maestria ficam no próprio jogo.
+    // Os caches públicos são limpos: contagens da página inicial e dos Emblemas se refazem.
+    if (action === "purge") {
+      const { data: existing, error: existingError } = await client.from("games").select("slug").eq("slug", slug).maybeSingle();
+      if (existingError) throw existingError;
+      if (!existing) return NextResponse.json({ error: `Jogo não encontrado (slug: ${slug}).` }, { status: 404 });
+      const { data: achievementRows, error: listError } = await client.from("achievements").select("id").eq("game_slug", slug);
+      if (listError) throw listError;
+      const ids = ((achievementRows ?? []) as { id: string }[]).map((row) => row.id);
+      if (ids.length > 0) {
+        const { error: progressError } = await client.from("achievement_progress").delete().in("achievement_id", ids);
+        if (progressError) throw progressError;
+      }
+      const { error: achievementsError } = await client.from("achievements").delete().eq("game_slug", slug);
+      if (achievementsError) throw achievementsError;
+      const { error: deleteError } = await client.from("games").delete().eq("slug", slug);
+      if (deleteError) throw deleteError;
+      revalidateTag(HOME_CATALOG_CACHE_TAG, { expire: 0 });
+      return NextResponse.json({ ok: true, removed: slug, achievements: ids.length });
+    }
 
     let updateData: {
       is_hidden: boolean;
