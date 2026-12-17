@@ -217,6 +217,20 @@ function AchievementImage({
   );
 }
 
+/** Mesma chave de nome do servidor (sem acento, caixa ou pontuação). */
+function achievementTitleKey(value: string) {
+  return value.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9\s]/g, "").replace(/\s+/g, " ").trim();
+}
+
+/** Nome livre na lista: "Um Novo Feito" já existe → "Um Novo Feito 2". */
+function uniqueAchievementTitle(title: string, list: { title: string }[]) {
+  const taken = new Set(list.map((item) => achievementTitleKey(item.title)));
+  if (!taken.has(achievementTitleKey(title))) return title;
+  let index = 2;
+  while (taken.has(achievementTitleKey(`${title} ${index}`))) index++;
+  return `${title} ${index}`;
+}
+
 export default function NewGameAchievementsEditor({
   game,
   onSave,
@@ -306,6 +320,8 @@ export default function NewGameAchievementsEditor({
   );
   const [zereiBusy, setZereiBusy] = useState(false);
   const [zereiNotice, setZereiNotice] = useState("");
+  // Já publicada: "Alterar data" reabre o campo de data para corrigir.
+  const [changingMasteryDate, setChangingMasteryDate] = useState(false);
   const [masteryNotice, setMasteryNotice] = useState("");
   const isPirate = version === "unofficial";
   const [minimized, setMinimized] = useState<Record<string, boolean>>(() =>
@@ -386,6 +402,20 @@ export default function NewGameAchievementsEditor({
   }
 
   async function saveAchievements(next = achievements) {
+    // O servidor guarda uma conquista por nome: com nome repetido, a de baixo seria descartada
+    // sem aviso (e sumia no F5). Bloqueia e avisa qual nome está repetido.
+    const seen = new Set<string>();
+    const repeated = next.find((item) => {
+      const key = achievementTitleKey(item.title);
+      if (!key) return false;
+      if (seen.has(key)) return true;
+      seen.add(key);
+      return false;
+    });
+    if (repeated) {
+      window.alert(`Duas conquistas com o mesmo nome: "${formatAchievementTitle(repeated.title)}". Troque o nome de uma delas para salvar.`);
+      return false;
+    }
     setSaving(true);
     try {
       const ok = await onSave({
@@ -538,7 +568,7 @@ export default function NewGameAchievementsEditor({
       const rank = normalizeRank(String(payload.rank ?? ""));
       const created: EditableAchievement = {
         id: `${game.slug}-achievement-${crypto.randomUUID()}`,
-        title: String(payload.title || "").trim() || "Nova conquista",
+        title: uniqueAchievementTitle(String(payload.title || "").trim() || "Nova conquista", achievements),
         description: String(payload.description || "").trim() || note,
         trophy: rankToTrophy(rank),
         difficulty: rank,
@@ -855,7 +885,9 @@ export default function NewGameAchievementsEditor({
       return;
     }
     const shown = zereiDate.split("-").reverse().join("/");
-    if (!window.confirm(`Zerei o jogo?
+    if (!window.confirm(masteryUnlockedAt ? `Alterar a data da Maestria publicada?
+
+A Maestria Final e o Emblema passam para ${shown}, com o EP da live desse dia.` : `Zerei o jogo?
 
 A Maestria Final e o Emblema serão liberados com a data ${shown} e o EP da live desse dia.
 Só funciona com todas as conquistas concluídas e salvas.`)) return;
@@ -1449,7 +1481,7 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                 {mastery.image && !masteryImageBroken ? <img src={mastery.image} alt="" className="h-full w-full object-cover" onError={() => setMasteryImageBroken(true)} /> : <span className="text-2xl opacity-55">💎</span>}
               </div>
               <div className="min-w-0 flex-1 space-y-2">
-                <p className="text-[9px] font-black uppercase tracking-[0.16em] text-red-200/80">Maestria Final <span className={"ml-2 normal-case tracking-normal " + (masteryUnlockedAt ? "text-emerald-300" : masteryPendingCount === 0 && countedTotal > 0 ? "text-amber-200" : "text-white/40")}>{masteryUnlockedAt ? "· liberada" : countedTotal === 0 ? "· sem conquistas ainda" : masteryPendingCount === 0 ? "· pronta para liberar" : `· bloqueada · ${masteryPendingCount === 1 ? "falta 1 conquista" : "faltam " + masteryPendingCount + " conquistas"}`}</span></p>
+                <p className="text-[9px] font-black uppercase tracking-[0.16em] text-red-200/80">Maestria Final <span className={"ml-2 normal-case tracking-normal " + (masteryUnlockedAt ? "text-emerald-300" : masteryPendingCount === 0 && countedTotal > 0 ? "text-amber-200" : "text-white/40")}>{masteryUnlockedAt ? "· publicada no site" : countedTotal === 0 ? "· sem conquistas ainda" : masteryPendingCount === 0 ? "· pronta para liberar" : `· bloqueada · ${masteryPendingCount === 1 ? "falta 1 conquista" : "faltam " + masteryPendingCount + " conquistas"}`}</span></p>
                 <input value={mastery.title} onChange={(event) => setMastery({ ...mastery, title: event.target.value })} placeholder="Nome da Maestria" className="w-full rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold text-white outline-none placeholder:text-white/20 focus:border-red-400/40" />
                 <textarea value={mastery.description} onChange={(event) => setMastery({ ...mastery, description: event.target.value })} rows={2} placeholder="Descrição da Maestria" className="w-full resize-y rounded-xl border border-white/10 bg-black/40 px-3 py-2 text-xs font-bold leading-relaxed text-white outline-none placeholder:text-white/20 focus:border-red-400/40" />
                 <div className="flex flex-wrap items-center gap-2">
@@ -1463,20 +1495,26 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                   {masteryNotice && <span className="text-[10px] font-bold text-white/60">{masteryNotice}</span>}
                 </div>
                 <div className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
-                  {masteryUnlockedAt ? (
-                    <span className="text-[11px] font-black text-emerald-200">🏆 Maestria liberada em {masteryUnlockedAt.split("-").reverse().join("/")}</span>
-                  ) : (
+                  {masteryUnlockedAt && (
+                    <div className="flex w-full flex-wrap items-center gap-2 rounded-lg border border-emerald-400/30 bg-emerald-500/10 px-3 py-2">
+                      <span className="text-[11px] font-black text-emerald-100">✓ Publicada no site · Maestria liberada em {masteryUnlockedAt.split("-").reverse().join("/")}</span>
+                      <a href={`/games/${game.slug}`} target="_blank" rel="noreferrer" className="text-[10px] font-black text-emerald-200 underline underline-offset-2">Ver no site ↗</a>
+                      <button type="button" onClick={() => { setChangingMasteryDate((open) => !open); setZereiDate(masteryUnlockedAt); }} className="ml-auto rounded-lg border border-white/15 bg-white/[0.04] px-2 py-1 text-[10px] font-black text-white/70">{changingMasteryDate ? "Cancelar" : "Alterar data"}</button>
+                      <span className="w-full text-[10px] font-bold text-emerald-100/60">Nome, descrição e imagem continuam editáveis: altere e clique em Salvar Maestria.</span>
+                    </div>
+                  )}
+                  {(!masteryUnlockedAt || changingMasteryDate) && (
                     <>
                       <label className="flex items-center gap-2 text-[9px] font-black uppercase tracking-[0.14em] text-white/40">
-                        Data do encerramento
+                        {masteryUnlockedAt ? "Nova data" : "Data do encerramento"}
                         <input type="date" value={zereiDate} onChange={(event) => setZereiDate(event.target.value)} className="rounded-lg border border-white/10 bg-black/40 px-2 py-1.5 text-[11px] font-bold normal-case tracking-normal text-white [color-scheme:dark]" />
                       </label>
                       <button type="button" disabled={zereiBusy} onClick={() => void zereiOJogo()} title="Libera a Maestria Final e o Emblema nessa data. Precisa de todas as conquistas concluídas." className="rounded-xl border border-amber-300/40 bg-amber-400/10 px-3 py-2 text-[11px] font-black text-amber-100 disabled:opacity-50">
-                        {zereiBusy ? "Liberando…" : "🏆 Zerei o jogo"}
+                        {zereiBusy ? "Salvando…" : masteryUnlockedAt ? "Salvar nova data" : "🏆 Zerei o jogo"}
                       </button>
-                      {zereiNotice && <span className="text-[10px] font-bold text-white/60">{zereiNotice}</span>}
                     </>
                   )}
+                  {zereiNotice && <span className="text-[10px] font-bold text-white/60">{zereiNotice}</span>}
                 </div>
               </div>
             </div>
