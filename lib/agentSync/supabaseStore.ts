@@ -187,7 +187,8 @@ export function supabaseMasteryStore(): MasteryStore {
     async save(slug, update) {
       const { error } = await client
         .from("games")
-        .update({ review: update.review, ...(update.emblem !== undefined ? { emblem: update.emblem } : {}) })
+        // Zerei o jogo = jogo concluído: sai da fila ("Aguardando sua vez") e fica em 100%.
+        .update({ review: update.review, status: "completed", progress: 100, ...(update.emblem !== undefined ? { emblem: update.emblem } : {}) })
         .eq("slug", slug);
       if (error) throw error;
     },
