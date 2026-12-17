@@ -1147,6 +1147,7 @@ export default function GamePickerAdminPage() {
                           <p className="mt-1 break-words text-sm font-black text-white">{name}</p>
                         </div>
                         <span className="text-lg">🎲</span>
+                        <Link href={"/admin/preparar-jogo?title=" + encodeURIComponent(name)} title={"Adicionar " + name + " ao site: abre o Preparar novo jogo já buscando as conquistas"} className="shrink-0 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-black text-emerald-100 transition hover:border-emerald-300/50 hover:bg-emerald-400/15">+ Adicionar ao site</Link>
                         <button type="button" onClick={() => removeDrawnResult(name)} disabled={isDrawing || showWinnerAlert} title={"Retirar " + name + " dos sorteios"} aria-label={"Retirar " + name + " dos sorteios"} className="shrink-0 rounded-lg border border-amber-400/20 px-2 py-1.5 text-[10px] font-black text-amber-200/80 transition hover:border-amber-300/50 hover:bg-amber-400/10 disabled:cursor-not-allowed disabled:opacity-30">Retirar</button>
                       </div>
                     ))}
@@ -1171,6 +1172,7 @@ export default function GamePickerAdminPage() {
                           <p className="mt-1 break-words text-sm font-black text-white">{name}</p>
                         </div>
                         <span className="text-lg">🎯</span>
+                        <Link href={"/admin/preparar-jogo?title=" + encodeURIComponent(name)} title={"Adicionar " + name + " ao site: abre o Preparar novo jogo já buscando as conquistas"} className="shrink-0 rounded-lg border border-emerald-400/25 bg-emerald-500/10 px-2 py-1.5 text-[10px] font-black text-emerald-100 transition hover:border-emerald-300/50 hover:bg-emerald-400/15">+ Adicionar ao site</Link>
                         <button type="button" onClick={() => removeDrawnResult(name)} disabled={isDrawing || showWinnerAlert} title={"Retirar " + name + " das escolhas manuais"} aria-label={"Retirar " + name + " das escolhas manuais"} className="shrink-0 rounded-lg border border-amber-400/20 px-2 py-1.5 text-[10px] font-black text-amber-200/80 transition hover:border-amber-300/50 hover:bg-amber-400/10 disabled:cursor-not-allowed disabled:opacity-30">Retirar</button>
                       </div>
                     ))}
