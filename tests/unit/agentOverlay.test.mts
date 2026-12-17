@@ -145,6 +145,15 @@ test("página da Browser Source: sem token, CSP restrita, script só escreve tex
   assert.ok(!html.includes(s.token));
   assert.doesNotMatch(OVERLAY_JS, /innerHTML|insertAdjacentHTML|document\.write|token/i);
   assert.doesNotThrow(() => new Function(OVERLAY_JS));
+  // O OBS não pode ficar com a página antiga depois de atualizar o programa.
+  assert.match(page.headers.get("cache-control") ?? "", /no-store/);
+  const css = html.match(/overlay\.css\?v=([0-9a-f]{10})/);
+  assert.ok(css, "CSS com versão no endereço");
+  assert.match(html, new RegExp(`overlay\\.js\\?v=${css[1]}`));
+  const cssRes = await fetch(`${s.base}/modules/overlay/overlay.css?v=${css[1]}`);
+  assert.equal(cssRes.status, 200);
+  assert.match(cssRes.headers.get("cache-control") ?? "", /no-store/);
+  assert.match(OVERLAY_JS, /chime\("achievement"\)/, "a conquista tem som");
   assert.equal((await fetch(`${s.base}/modules/overlay`, { redirect: "manual" })).headers.get("location"), "/modules/overlay/");
 });
 

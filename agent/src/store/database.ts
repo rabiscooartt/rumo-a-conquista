@@ -260,6 +260,21 @@ const MIGRATIONS: string[] = [
     PRIMARY KEY (journey_id, achievement_id)
   );
   `,
+  // v11 — "Marcar conquistas": rascunho local das conquistas feitas (com data). Só vai ao site quando
+  // você clica "Publicar"; aí event_id aponta o desbloqueio enviado pela fila de eventos.
+  `
+  CREATE TABLE achievement_marks (
+    game_slug TEXT NOT NULL,
+    achievement_id TEXT NOT NULL,
+    title TEXT NOT NULL,
+    date TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    updated_at INTEGER NOT NULL,
+    event_id TEXT,
+    published_at INTEGER,
+    PRIMARY KEY (game_slug, achievement_id)
+  );
+  `,
 ];
 
 export const SCHEMA_VERSION = MIGRATIONS.length;

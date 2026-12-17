@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { HttpError } from "../../control/controlServer.ts";
 import type { AgentModule } from "../../core/module.ts";
 import { PresenterUnavailableError } from "../alerts/engine.ts";
@@ -8,7 +9,7 @@ import type { SessionService } from "../session/index.ts";
 import { OverlayHub, toPresentation, type OverlayTiming, type Presentation } from "./hub.ts";
 import { OVERLAY_CSP, OVERLAY_CSS, OVERLAY_HTML, OVERLAY_JS } from "./page.ts";
 
-export const OVERLAY_DEFAULTS = { enterMs: 700, exitMs: 600 };
+export const OVERLAY_DEFAULTS = { enterMs: 1500, exitMs: 900 };
 /** Maestria: anúncio (enter) + revelação, permanência mínima maior e saída mais lenta. */
 export const MASTERY_TIMING = { enterMs: 2600, minHoldMs: 9000, exitMs: 1000 };
 export const SECRET_NAME = "Conquista secreta";
@@ -75,11 +76,16 @@ export function overlayModule(
         onAvailability: (available) => alerts?.setPresenter(available ? hub : null),
       });
 
-      const page = { "content-security-policy": OVERLAY_CSP, "referrer-policy": "no-referrer" };
+      // O OBS guarda a página em cache: sem isto, depois de atualizar o programa ele continuava com o visual antigo.
+      // Nada em cache, e o endereço do CSS/JS muda junto com o conteúdo.
+      const fresh = { "cache-control": "no-store, max-age=0" };
+      const v = createHash("sha256").update(OVERLAY_CSS).update(OVERLAY_JS).digest("hex").slice(0, 10);
+      const html = OVERLAY_HTML.replace("./overlay.css", `./overlay.css?v=${v}`).replace("./overlay.js", `./overlay.js?v=${v}`);
+      const page = { "content-security-policy": OVERLAY_CSP, "referrer-policy": "no-referrer", ...fresh };
       ctx.control.route("GET", "", () => ({ status: 302, body: "", contentType: "text/plain", headers: { location: "/modules/overlay/" } }));
-      ctx.control.route("GET", "/", () => ({ body: OVERLAY_HTML, contentType: "text/html; charset=utf-8", headers: page }));
-      ctx.control.route("GET", "/overlay.css", () => ({ body: OVERLAY_CSS, contentType: "text/css; charset=utf-8" }));
-      ctx.control.route("GET", "/overlay.js", () => ({ body: OVERLAY_JS, contentType: "text/javascript; charset=utf-8" }));
+      ctx.control.route("GET", "/", () => ({ body: html, contentType: "text/html; charset=utf-8", headers: page }));
+      ctx.control.route("GET", "/overlay.css", () => ({ body: OVERLAY_CSS, contentType: "text/css; charset=utf-8", headers: fresh }));
+      ctx.control.route("GET", "/overlay.js", () => ({ body: OVERLAY_JS, contentType: "text/javascript; charset=utf-8", headers: fresh }));
       ctx.control.route("GET", "/events", () => ({ body: null, raw: (req, res) => hub!.attach(req, res) }));
       // Sem token: a Browser Source não guarda segredo. Proteção: mesma origem + nonce da apresentação.
       ctx.control.route(
