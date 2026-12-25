@@ -14,14 +14,3 @@ export function countsInVersion(
 ): boolean {
   return !(normalizeAchievementVersion(version) === "unofficial" && achievement.isOnline === true);
 }
-
-/** Palavras que sugerem uma conquista online (o Admin confirma; nada é marcado sozinho). */
-const ONLINE_HINT =
-  /\b(online|multijogador|multiplayer|coop|co-op|cooperativ[oa]|pvp|jogador(?:es)? reais|partida ranqueada|ranked|servidor(?:es)?|lobby|guilda?)\b/i;
-
-export function suggestsOnline(achievement: { title?: unknown; description?: unknown }): boolean {
-  const text = `${typeof achievement.title === "string" ? achievement.title : ""} ${
-    typeof achievement.description === "string" ? achievement.description : ""
-  }`;
-  return ONLINE_HINT.test(text);
-}

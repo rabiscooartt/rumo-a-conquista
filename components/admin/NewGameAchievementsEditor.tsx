@@ -10,7 +10,8 @@ import {
   formatAchievementDescription,
 } from "@/lib/useSiteGames";
 import TrophyIcon from "@/components/TrophyIcon";
-import { normalizeAchievementVersion, suggestsOnline, type AchievementVersion } from "@/lib/achievements/version";
+import { normalizeAchievementVersion, type AchievementVersion } from "@/lib/achievements/version";
+import { findUnmarkedOnline, onlineFinding } from "@/lib/achievements/online";
 import { matchCompletedList, matchGuideList, parseGuideList, type GuideMatchResult } from "@/lib/achievements/guideList";
 
 function todayInSaoPaulo() {
@@ -358,6 +359,9 @@ export default function NewGameAchievementsEditor({
     return counts;
   }, [achievements]);
 
+  // Parecem online e ainda não estão marcadas (com o motivo, para conferir).
+  const maybeOnline = useMemo(() => findUnmarkedOnline(achievements), [achievements]);
+
   const filteredAchievements = useMemo(() => {
     const q = normalizeText(search);
 
@@ -365,7 +369,7 @@ export default function NewGameAchievementsEditor({
       if (q && !normalizeText(achievement.title).includes(q) && !normalizeText(achievement.description).includes(q)) return false;
       if (exophaseOnly && !achievement.isExophase) return false;
       if (flagFilter === "online" && !achievement.isOnline) return false;
-      if (flagFilter === "maybeOnline" && (achievement.isOnline || !suggestsOnline(achievement))) return false;
+      if (flagFilter === "maybeOnline" && !maybeOnline.has(achievement.id)) return false;
       if (flagFilter === "missable" && !achievement.isMissable) return false;
       // Jogo pirata: as online não podem ser feitas e saem da lista (o filtro "Online" ainda as mostra).
       if (isPirate && achievement.isOnline && flagFilter !== "online") return false;
@@ -374,10 +378,10 @@ export default function NewGameAchievementsEditor({
       if (filter === "locked" && (achievement.status !== "locked" || completedByJourney)) return false;
       return true;
     });
-  }, [achievements, exophaseOnly, filter, flagFilter, isPirate, journeyIdSet, search]);
+  }, [achievements, exophaseOnly, filter, flagFilter, isPirate, journeyIdSet, maybeOnline, search]);
 
   const onlineCount = achievements.filter((item) => item.isOnline).length;
-  const maybeOnlineCount = achievements.filter((item) => !item.isOnline && suggestsOnline(item)).length;
+  const maybeOnlineCount = maybeOnline.size;
   const missableAchievements = achievements.filter((item) => item.isMissable);
 
   function updateAchievement(id: string, update: Partial<EditableAchievement>) {
@@ -518,9 +522,9 @@ export default function NewGameAchievementsEditor({
   }
 
   async function confirmSuggestedOnline() {
-    const suggested = achievements.filter((item) => !item.isOnline && suggestsOnline(item));
+    const suggested = achievements.filter((item) => maybeOnline.has(item.id));
     if (suggested.length === 0) return;
-    if (!window.confirm(`Marcar ${suggested.length} ${suggested.length === 1 ? "conquista sugerida" : "conquistas sugeridas"} como online?\n\n${suggested.map((item) => "• " + item.title).join("\n")}`)) return;
+    if (!window.confirm(`Marcar ${suggested.length} ${suggested.length === 1 ? "conquista sugerida" : "conquistas sugeridas"} como online?\n\n${suggested.map((item) => `• ${item.title}: ${maybeOnline.get(item.id)?.reason ?? ""}`).join("\n")}`)) return;
     const ids = new Set(suggested.map((item) => item.id));
     const next = achievements.map((item) => (ids.has(item.id) ? { ...item, isOnline: true } : item));
     setAchievements(next);
@@ -716,7 +720,8 @@ export default function NewGameAchievementsEditor({
         officialImage: item.icon || undefined,
         isCustom: false,
         isHidden: false,
-        isOnline: false,
+        // Nova da Steam: já entra como online quando o texto diz isso com todas as letras.
+        isOnline: onlineFinding({ title: item.name, description: item.description })?.level === "certain",
         isSecret: item.hidden,
         isMissable: false,
         isExophase: true,
@@ -1126,6 +1131,18 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
           <span className={isPirate ? "relative h-7 w-12 rounded-full bg-amber-500/20" : "relative h-7 w-12 rounded-full bg-black/30"}><span className={isPirate ? "absolute left-6 top-1 h-5 w-5 rounded-full bg-amber-400" : "absolute left-1 top-1 h-5 w-5 rounded-full bg-white/30"} /></span>
         </button>
       </div>
+
+      {isPirate && maybeOnlineCount > 0 && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-sky-400/30 bg-sky-500/[0.06] p-4">
+          <p className="text-xs font-bold text-sky-100">
+            🌐 {maybeOnlineCount === 1 ? "1 conquista parece exigir online e ainda conta" : `${maybeOnlineCount} conquistas parecem exigir online e ainda contam`} neste jogo pirata.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" onClick={() => { setFilter("all"); setFlagFilter("maybeOnline"); }} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-black text-white/70">Ver quais são</button>
+            <button type="button" disabled={saving} onClick={() => void confirmSuggestedOnline()} className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-3 py-2 text-[11px] font-black text-sky-100 disabled:opacity-50">Marcar como online</button>
+          </div>
+        </div>
+      )}
 
       {missableAchievements.length > 0 && (
         <div className="mt-3 rounded-2xl border border-amber-400/25 bg-amber-500/[0.05] p-4">
@@ -1668,7 +1685,7 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                           )}
                           {achievement.isHidden && <span className="rounded-full border border-yellow-400/30 bg-yellow-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-yellow-200">Oculta</span>}
                           {achievement.isOnline && <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200">Online</span>}
-                          {!achievement.isOnline && suggestsOnline(achievement) && <span title="A descrição sugere uma conquista online. Confirme no botão Online." className="rounded-full border border-dashed border-sky-400/30 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200/70">Parece online?</span>}
+                          {maybeOnline.has(achievement.id) && <span title={`Motivo: ${maybeOnline.get(achievement.id)?.reason}. Confirme no botão Online.`} className="rounded-full border border-dashed border-sky-400/30 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200/70">Parece online?</span>}
                           {achievement.isMissable && <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-amber-200">⚠ Perdível</span>}
                           {achievement.isSecret && <span className="rounded-full border border-fuchsia-400/30 bg-fuchsia-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-fuchsia-200">Secreta</span>}
                           {achievement.isExophase && <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-violet-200">Steam</span>}
