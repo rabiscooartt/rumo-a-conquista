@@ -1571,6 +1571,8 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
           const recordEpisode = readText(manualRecord?.episode, "").trim();
           const recordDate = formatRecordedDate(manualRecord?.earnedDate);
           const hasManualRecord = Boolean(recordEpisode || recordDate);
+          // Clicar na conquista abre; clicar na imagem ou no nome fecha.
+          const setOpen = (open: boolean) => setMinimized((current) => ({ ...current, [achievement.id]: !open }));
 
           return (
             <article key={achievement.id} className={isVisuallyLocked
@@ -1580,8 +1582,18 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                 : "rounded-2xl border border-white/[0.08] bg-black/20"}
             >
               {isMinimized ? (
-                <div className="flex items-center justify-between gap-4 p-3">
-                  <div className="flex min-w-0 items-center gap-3">
+                <div onClick={() => setOpen(true)} className="flex cursor-pointer items-center justify-between gap-4 rounded-2xl p-3 transition hover:bg-white/[0.04]">
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={false}
+                    onKeyDown={(event) => {
+                      if (event.key !== "Enter" && event.key !== " ") return;
+                      event.preventDefault();
+                      setOpen(true);
+                    }}
+                    className="flex min-w-0 flex-1 items-center gap-3 rounded-xl"
+                  >
                     <div className="relative flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-white/10 bg-black/40">
                       <AchievementImage achievement={achievement} />
                       {isVisuallyLocked && (
@@ -1630,14 +1642,11 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                         Jornada
                       </label>
                     )}
-                    <button type="button" onClick={() => setMinimized((current) => ({ ...current, [achievement.id]: false }))} className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2 text-xs font-black text-white/55">
-                      ＋ Expandir
-                    </button>
                   </div>
                 </div>
               ) : (
                 <div className="grid gap-4 p-4 lg:grid-cols-[82px_minmax(0,1fr)]">
-                  <div className="relative flex h-[82px] w-[82px] items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/40">
+                  <div onClick={() => setOpen(false)} title="Clique para fechar" className="relative flex h-[82px] w-[82px] cursor-pointer items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-black/40">
                     <AchievementImage achievement={achievement} />
                     {isVisuallyLocked && (
                       <>
@@ -1655,7 +1664,7 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
 
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div>
+                      <div onClick={() => setOpen(false)} title="Clique para fechar" className="cursor-pointer">
                         <p className="text-[8px] font-black uppercase tracking-[0.18em] text-white/25">
                           Conquista {index + 1}
                         </p>
@@ -1704,7 +1713,7 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                             Jornada
                           </label>
                         )}
-                        <button type="button" onClick={() => setMinimized((current) => ({ ...current, [achievement.id]: true }))} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-black text-white/50">− Minimizar</button>
+                        <button type="button" onClick={() => setOpen(false)} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-black text-white/50">− Minimizar</button>
                         <button type="button" onClick={() => updateAchievement(achievement.id, { isHidden: !achievement.isHidden })} className="rounded-xl border border-cyan-400/25 bg-cyan-500/[0.06] px-3 py-2 text-xs font-black text-cyan-200">{achievement.isHidden ? "🙈 Oculta" : "👁️ Visível"}</button>
                         <button type="button" title="Exige jogo online. Na versão não oficial, fica fora do total e da Maestria." onClick={() => updateAchievement(achievement.id, { isOnline: !achievement.isOnline })} className="rounded-xl border border-sky-400/25 bg-sky-500/[0.06] px-3 py-2 text-xs font-black text-sky-200">{achievement.isOnline ? "✓ Online" : "Online"}</button>
                         <button type="button" title="Secreta: no modo sem spoiler, o nome não aparece no alerta." onClick={() => updateAchievement(achievement.id, { isSecret: !achievement.isSecret })} className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.06] px-3 py-2 text-xs font-black text-fuchsia-200">{achievement.isSecret ? "✓ Secreta" : "Secreta"}</button>
