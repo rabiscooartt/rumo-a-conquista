@@ -8,7 +8,7 @@ import { SECRET_NAME, spoilerFreePresentation } from "../../agent/src/modules/ov
 import { toPresentation } from "../../agent/src/modules/overlay/hub.ts";
 import type { Alert } from "../../agent/src/modules/alerts/alertStore.ts";
 import { silentLogger } from "../../agent/src/logger.ts";
-import { countsInVersion, normalizeAchievementVersion, suggestsOnline } from "../../lib/achievements/version.ts";
+import { countsInVersion, normalizeAchievementVersion } from "../../lib/achievements/version.ts";
 import { handleAgentGameVersion, type GameVersionStore } from "../../lib/agentSync/gameVersion.ts";
 
 const TOKEN = "t".repeat(40);
@@ -22,9 +22,6 @@ test("site e agente: a regra da versão é a mesma (online só sai na não ofici
   assert.equal(countsInVersion({ isOnline: true }, undefined), true);
   assert.equal(countsInVersion({}, "unofficial"), true);
   assert.equal(normalizeAchievementVersion("qualquer"), "official");
-  assert.equal(suggestsOnline({ title: "Parceiro", description: "Vença uma partida no modo cooperativo" }), true);
-  assert.equal(suggestsOnline({ title: "Multiplayer", description: "" }), true);
-  assert.equal(suggestsOnline({ title: "Fim da jornada", description: "Derrote o chefe final" }), false);
 });
 
 test("Maestria: na versão não oficial, conquistas online não contam; na oficial, contam", () => {

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { rejectUnlessAdmin } from "@/lib/admin-guard";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { invalidatePublicGameData } from "@/lib/publicDataCache";
+import { onlineFinding } from "@/lib/achievements/online";
 
 export const maxDuration = 110;
 
@@ -74,15 +75,6 @@ function balancedRanks(achievements: ExophaseAchievement[]) {
   });
 
   return ranks;
-}
-
-function isOnline(name: string, description: string) {
-  const text = norm(name + " " + description);
-  return [
-    "online", "multiplayer", "multijogador", "co op", "coop",
-    "cooperative", "cooperativo", "other players", "outros jogadores",
-    "pvp", "player versus player", "matchmaking", "server", "servidor",
-  ].some((pattern) => text.includes(pattern));
 }
 
 function isMomentary(name: string, description: string) {
@@ -1010,7 +1002,7 @@ async function buildAchievementPreparation(
   const achievements = exophaseData.achievements.map((a, i) => {
     const name = a.name?.trim() || "";
     const description = a.description?.trim() || "";
-    const online = isOnline(name, description);
+    const online = onlineFinding({ title: name, description })?.level === "certain";
     const momentary = isMomentary(name, description);
     const journeyAnalysis = !online
       ? analyzeJourney(registeredGame.title, name, description)

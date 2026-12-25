@@ -3045,6 +3045,8 @@ function PrepararJogoPage() {
           image: fallbackImage,
           isCustom: Boolean(achievement.isCustom),
           isHidden: false,
+          // Já no site: vale a marca do Admin. Nova: vale o que a busca detectou.
+          isOnline: existingRecord ? existingRecord.isOnline === true : achievement.online === true,
           source:
             String(existingRecord?.source || "").trim() ||
             (achievement.isCustom ? "manual" : "Exophase"),
