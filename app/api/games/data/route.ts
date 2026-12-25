@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { games as legacyGames } from "@/data/games";
 import { journeyHidesProgress, publicProgress, publicReview } from "@/lib/achievements/journeyPrivacy";
+import { progressSummary } from "@/lib/achievements/progressSummary";
+import { normalizeAchievementVersion } from "@/lib/achievements/version";
 import { progressEpisodeFields } from "@/lib/achievements/progressEpisodes";
 
 const OWNER_KEY = "default";
@@ -21,6 +23,8 @@ type DatabaseAchievementRow = {
   source: string | null;
   external_id: string | null;
   official_image: string | null;
+  is_online: boolean | null;
+  dlc: string | null;
 };
 
 type DatabaseAchievementProgressRow = {
@@ -138,6 +142,8 @@ function normalizeAchievement(
     source: achievement.source ?? "manual",
     externalId: achievement.external_id ?? undefined,
     officialImage: achievement.official_image ?? undefined,
+    isOnline: achievement.is_online === true,
+    dlc: achievement.dlc ?? "",
   };
 }
 
@@ -195,7 +201,7 @@ export async function GET(request: NextRequest) {
       client
         .from("games")
         .select(
-          "slug, title, subtitle, status, progress, hours, current_objective, image, card_image, platform, final_badge, emblem, trophies, review, manual_total_played_minutes, created_at, updated_at, is_hidden, is_deleted"
+          "slug, title, subtitle, status, progress, hours, current_objective, image, card_image, platform, final_badge, emblem, trophies, review, manual_total_played_minutes, achievement_version, created_at, updated_at, is_hidden, is_deleted"
         )
         .eq("slug", slug)
         .eq("is_deleted", false)
@@ -204,7 +210,7 @@ export async function GET(request: NextRequest) {
       client
         .from("achievements")
         .select(
-          "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, source, external_id, official_image, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override, episode, live_url)"
+          "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, source, external_id, official_image, is_online, dlc, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override, episode, live_url)"
         )
         .eq("game_slug", slug)
         .eq("is_hidden", false)
@@ -305,6 +311,9 @@ export async function GET(request: NextRequest) {
             normalizeLegacyAchievement(achievement as Record<string, unknown>)
           );
 
+    const achievementVersion = normalizeAchievementVersion(game.achievement_version);
+    const firstJourney = extractFirstJourney(publicReview(effectiveReview));
+
     return NextResponse.json(
       {
         ok: true,
@@ -327,11 +336,18 @@ export async function GET(request: NextRequest) {
           trophies: game.trophies ?? undefined,
           // Jornada em andamento: sem a lista de conquistas nem EP/data de cada uma.
           review: publicReview(effectiveReview) ?? undefined,
-          firstJourney: extractFirstJourney(publicReview(effectiveReview)),
+          firstJourney,
           youtubePlaylistUrl: extractYoutubePlaylistUrl(effectiveReview),
           youtubeFirstLiveUrl: extractYoutubeFirstLiveUrl(effectiveReview),
           youtubeFirstLiveEpisode: extractYoutubeFirstLiveEpisode(effectiveReview),
           manualTotalPlayedMinutes: game.manual_total_played_minutes ?? null,
+          achievementVersion,
+          // A conta pronta (feitas, total e partes): quem lê de fora mostra o mesmo que o site.
+          progressSummary: progressSummary(game.slug, achievementsList, {
+            achievementVersion,
+            finalBadge: game.final_badge,
+            firstJourney,
+          }),
           achievementsList,
         },
       },
