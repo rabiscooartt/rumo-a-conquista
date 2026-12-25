@@ -27,6 +27,8 @@ export type SiteAchievement = {
   isOnline?: boolean;
   /** Conquista secreta: o nome não aparece no modo sem spoiler do overlay. */
   isSecret?: boolean;
+  /** Nome da DLC da conquista; vazio = jogo base. */
+  dlc?: string;
 };
 
 export type AchievementSource = "supabase" | "localStorage" | "base";

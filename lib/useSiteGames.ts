@@ -36,6 +36,8 @@ export type FlexibleAchievementInput = {
   isSecret?: boolean;
   /** Perdível: some se o jogador avançar sem fazê-la. */
   isMissable?: boolean;
+  /** Nome da DLC da conquista; vazio = jogo base. */
+  dlc?: string;
   [key: string]: unknown;
 };
 

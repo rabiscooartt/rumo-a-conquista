@@ -38,6 +38,7 @@ type AchievementRow = {
   is_hidden: boolean;
   is_online?: boolean;
   is_secret?: boolean;
+  dlc?: string | null;
   source: string | null;
   external_id: string | null;
   official_image: string | null;
@@ -106,6 +107,7 @@ function normalizeAchievement(
     isHidden: achievement.is_hidden,
     isOnline: achievement.is_online === true,
     isSecret: achievement.is_secret === true,
+    dlc: achievement.dlc ?? "",
     source: achievement.source ?? "manual",
     externalId: achievement.external_id ?? undefined,
     officialImage: achievement.official_image ?? undefined,
@@ -153,7 +155,7 @@ async function loadPublicGamePageUncached(slug: string): Promise<SiteGame | null
     client
       .from("achievements")
       .select(
-        "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, source, external_id, official_image, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override, episode, live_url)"
+        "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, dlc, source, external_id, official_image, achievement_progress(achievement_id, owner_key, status, earned_at, rank_override, image_override, episode, live_url)"
       )
       .eq("game_slug", normalizedSlug)
       .eq("is_hidden", false)

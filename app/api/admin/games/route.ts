@@ -11,6 +11,7 @@ import {
 import { HOME_CATALOG_CACHE_TAG } from "@/lib/homeInitialData";
 import { isImmutableImageName, stripImageVersion } from "@/lib/images/naming";
 import { games as legacyGames } from "@/data/games";
+import { dlcToSave } from "@/lib/achievements/campaign";
 import { supabaseLifecycleRpc } from "@/lib/images/lifecycle/tracked";
 import { auditedGameSave, type GameWritePlan, type ScopeGame } from "@/lib/images/lifecycle/referenceSync";
 import { lifecycleErrorResponse } from "@/lib/images/lifecycle/httpErrors";
@@ -38,6 +39,8 @@ type IncomingAchievement = {
   isSecret?: boolean;
   /** Perdível: some se o jogador avançar sem fazê-la (aviso da Jornada de Estreia). */
   isMissable?: boolean;
+  /** Nome da DLC da conquista; vazio = jogo base. */
+  dlc?: string;
 };
 
 const OWNER_KEY = "default";
@@ -209,6 +212,7 @@ type DatabaseAchievementRow = {
   is_online: boolean;
   is_secret: boolean;
   is_missable: boolean;
+  dlc: string | null;
   source: string | null;
   external_id: string | null;
   official_image: string | null;
@@ -582,7 +586,7 @@ function buildAchievementDefinition(
   achievement: IncomingAchievement,
   index: number,
   gameSlug: string,
-  existing?: Pick<DatabaseAchievementRow, "is_online" | "is_secret" | "is_missable">
+  existing?: Pick<DatabaseAchievementRow, "is_online" | "is_secret" | "is_missable" | "dlc">
 ) {
   const legacyId = legacyIdFor(achievement, index);
   const title = normalizeText(
@@ -612,6 +616,7 @@ function buildAchievementDefinition(
       typeof achievement.isSecret === "boolean" ? achievement.isSecret : existing?.is_secret === true,
     is_missable:
       typeof achievement.isMissable === "boolean" ? achievement.isMissable : existing?.is_missable === true,
+    dlc: dlcToSave(achievement, existing),
   };
 }
 
@@ -679,7 +684,7 @@ async function prepareAchievements(
   const { data: existingData, error: existingError } = await client
     .from("achievements")
     .select(
-      "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, is_missable, source, external_id, official_image"
+      "id, game_slug, legacy_id, title, description, trophy, rank, image, sort_order, is_custom, is_hidden, is_online, is_secret, is_missable, dlc, source, external_id, official_image"
     )
     .eq("game_slug", gameSlug)
     .order("sort_order", { ascending: true });
@@ -914,6 +919,7 @@ function normalizeAchievementFromDatabase(
     isOnline: achievement.is_online === true,
     isSecret: achievement.is_secret === true,
     isMissable: achievement.is_missable === true,
+    dlc: achievement.dlc ?? "",
     source: achievement.source ?? "manual",
     externalId: achievement.external_id ?? undefined,
     officialImage:
@@ -976,6 +982,7 @@ async function fetchEnrichedGame(
         is_online,
         is_secret,
         is_missable,
+        dlc,
         source,
         external_id,
         official_image
@@ -1225,6 +1232,7 @@ export async function GET(request: NextRequest) {
         is_online,
         is_secret,
         is_missable,
+        dlc,
         source,
         external_id,
         official_image

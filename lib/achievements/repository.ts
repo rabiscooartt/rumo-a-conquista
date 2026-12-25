@@ -25,6 +25,7 @@ type DatabaseAchievement = {
   is_hidden: boolean;
   is_online?: boolean;
   is_secret?: boolean;
+  dlc?: string | null;
   achievement_progress?: Array<{
     status: AchievementStatus;
     earned_at: string | null;
@@ -130,6 +131,7 @@ export async function loadAchievementsForGame(
       is_hidden,
       is_online,
       is_secret,
+      dlc,
       achievement_progress(
         status,
         earned_at,
@@ -199,6 +201,7 @@ export function mapAchievementRows(rows: unknown[]) {
       isHidden: achievement.is_hidden,
       isOnline: achievement.is_online === true,
       isSecret: achievement.is_secret === true,
+      dlc: achievement.dlc ?? "",
     };
   });
 }

@@ -8,6 +8,7 @@ import { finalMasteryDate } from "@/lib/achievements/finalMastery";
 import { homeImageSrc } from "@/lib/homeImages";
 import type { SiteAchievement } from "@/lib/achievements/types";
 import { countsInVersion, type AchievementVersion } from "@/lib/achievements/version";
+import { campaignGroups, dlcOf } from "@/lib/achievements/campaign";
 import { formatAchievementDescription, formatAchievementTitle } from "@/lib/useSiteGames";
 // Resolução das imagens das conquistas: fonte única, compartilhada com o inventário do ciclo de vida.
 import {
@@ -36,6 +37,8 @@ export type AchievementInput = {
   hidden?: boolean;
   isOnline?: boolean;
   isSecret?: boolean;
+  /** Nome da DLC da conquista; vazio = jogo base. */
+  dlc?: string;
   /** EP e link da live de conquista feita fora da Jornada (achievement_progress). */
   episode?: string;
   liveUrl?: string;
@@ -634,6 +637,9 @@ export default function GameAchievementsPanel(
   const [sortDirection, setSortDirection] = useState<SortDirection>("desc");
   const [savedAchievementTitle, setSavedAchievementTitle] = useState("");
   const [highlightedAchievementId, setHighlightedAchievementId] = useState("");
+  // Jogo com DLC: qual parte a lista mostra (null = todas). Um link novo para uma conquista
+  // (?achievement=) volta para "Todas", para o destino estar sempre na lista.
+  const [campaignChoice, setCampaignChoice] = useState<{ key: string | null; request: string }>({ key: null, request: "" });
   const [achievementSearch, setAchievementSearch] = useState(() =>
     achievementSearchCache.get(gameSlug) ?? ""
   );
@@ -1088,7 +1094,7 @@ export default function GameAchievementsPanel(
     countsInVersion(achievement, props.achievementVersion)
   );
 
-  const normalCompletedCount = countedAchievements.filter((achievement) => {
+  const isAchievementDone = (achievement: AchievementInput) => {
     const state = manualStates[achievement.title];
     const achievementKey = getAchievementKey(achievement);
     const isJourneySelected =
@@ -1106,7 +1112,14 @@ export default function GameAchievementsPanel(
       );
 
     return state?.status === "completed" || isJourneySelected;
-  }).length;
+  };
+
+  const normalCompletedCount = countedAchievements.filter(isAchievementDone).length;
+  const campaigns = journeyPreview ? [] : campaignGroups(countedAchievements, isAchievementDone);
+  const campaign =
+    campaignChoice.request === requestedAchievementId && campaigns.some((group) => group.key === campaignChoice.key)
+      ? campaignChoice.key
+      : null;
 
   // Maestria: tudo feito E a data do "Zerei o jogo" (o encerramento na live) já gravada.
   const masteryUnlocked =
@@ -1134,10 +1147,15 @@ export default function GameAchievementsPanel(
     };
   }, [finalBadge, gameSlug, masteryConfigured, masteryUnlocked]);
 
-  const displayAchievements = useMemo(
-    () => (masteryEntry ? [...allAchievements, masteryEntry] : allAchievements),
-    [allAchievements, masteryEntry]
-  );
+  const displayAchievements = useMemo(() => {
+    // Jogo pirata: a online não pode ser feita e sai da lista, como já saía do total.
+    const listed = isEditMode
+      ? allAchievements
+      : allAchievements.filter((achievement) => countsInVersion(achievement, props.achievementVersion));
+    // A Maestria é do jogo inteiro: só aparece em "Todas".
+    if (campaign !== null) return listed.filter((achievement) => dlcOf(achievement) === campaign);
+    return masteryEntry ? [...listed, masteryEntry] : listed;
+  }, [allAchievements, campaign, isEditMode, masteryEntry, props.achievementVersion]);
 
   const displayStates = useMemo(() => {
     if (!masteryEntry) return manualStates;
@@ -1295,6 +1313,27 @@ export default function GameAchievementsPanel(
               ))}
             </div>
           </div>
+
+          {campaigns.length > 0 && (
+            <div role="group" aria-label="Jogo base e DLC" className="flex flex-wrap gap-2">
+              {[{ key: null, label: "Todas", count: "" }, ...campaigns.map((group) => ({ key: group.key, label: group.label, count: `${group.done}/${group.total}` }))].map((option) => (
+                <button
+                  key={option.key ?? "todas"}
+                  type="button"
+                  aria-pressed={campaign === option.key}
+                  onClick={() => setCampaignChoice({ key: option.key, request: requestedAchievementId })}
+                  className={`inline-flex min-h-9 items-center gap-1.5 rounded-xl border px-3 py-1.5 text-[11px] font-black transition ${
+                    campaign === option.key
+                      ? "border-red-500/35 bg-red-500/15 text-red-100"
+                      : "border-white/10 bg-white/[0.03] text-white/45 hover:border-white/20 hover:text-white"
+                  }`}
+                >
+                  {option.label}
+                  {option.count && <span className="text-[10px] opacity-60">{option.count}</span>}
+                </button>
+              ))}
+            </div>
+          )}
 
           <div className="flex items-center gap-3">
             <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/[0.07]">
