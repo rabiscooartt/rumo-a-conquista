@@ -12,6 +12,7 @@ import {
 import TrophyIcon from "@/components/TrophyIcon";
 import { normalizeAchievementVersion, type AchievementVersion } from "@/lib/achievements/version";
 import { findUnmarkedOnline, onlineFinding } from "@/lib/achievements/online";
+import { assignDlcFrom, campaignGroups, dlcOf, guessFirstDlc, steamOrder } from "@/lib/achievements/campaign";
 import { matchCompletedList, matchGuideList, parseGuideList, type GuideMatchResult } from "@/lib/achievements/guideList";
 
 function todayInSaoPaulo() {
@@ -48,6 +49,8 @@ type EditableAchievement = FlexibleAchievementInput & {
   isSecret: boolean;
   /** Perdível: some se o jogador avançar sem fazê-la. */
   isMissable: boolean;
+  /** Nome da DLC da conquista; vazio = jogo base. */
+  dlc: string;
   isExophase: boolean;
 };
 
@@ -150,6 +153,7 @@ function normalizeAchievements(
       isOnline: readBoolean(raw.isOnline, false),
       isSecret: readBoolean(raw.isSecret, false),
       isMissable: readBoolean(raw.isMissable, false),
+      dlc: dlcOf(achievement),
       isExophase: readBoolean(raw.isExophase, false),
     };
   });
@@ -185,6 +189,7 @@ function toSavePayload(achievements: EditableAchievement[]): FlexibleAchievement
       isOnline: Boolean(achievement.isOnline),
       isSecret: Boolean(achievement.isSecret),
       isMissable: Boolean(achievement.isMissable),
+      dlc: dlcOf(achievement),
       isExophase: Boolean(achievement.isExophase),
     };
   });
@@ -264,6 +269,10 @@ export default function NewGameAchievementsEditor({
   const [exophaseOnly, setExophaseOnly] = useState(false);
   const [flagFilter, setFlagFilter] = useState<FlagFilter>("none");
   const [version, setVersion] = useState<AchievementVersion>(normalizeAchievementVersion(game.achievementVersion));
+  // Jogo base e DLC: nome da DLC e a primeira conquista dela (vazio = o palpite pelo nome).
+  const [dlcOpen, setDlcOpen] = useState(false);
+  const [dlcName, setDlcName] = useState("");
+  const [dlcFirstId, setDlcFirstId] = useState("");
   const [guideOpen, setGuideOpen] = useState(false);
   const [guideText, setGuideText] = useState("");
   const [guideResult, setGuideResult] = useState<GuideMatchResult<EditableAchievement> | null>(null);
@@ -383,6 +392,11 @@ export default function NewGameAchievementsEditor({
   const onlineCount = achievements.filter((item) => item.isOnline).length;
   const maybeOnlineCount = maybeOnline.size;
   const missableAchievements = achievements.filter((item) => item.isMissable);
+  // Mesma contagem da página do jogo: sem escondidas nem online de jogo pirata.
+  const campaigns = campaignGroups(countedForMastery, (item) => item.status === "completed" || journeyIdSet.has(item.id));
+  const dlcOptions = dlcOpen ? steamOrder(achievements) : [];
+  const dlcStart = dlcFirstId || guessFirstDlc(dlcOptions, dlcName);
+  const dlcStartIndex = dlcOptions.findIndex((item) => item.id === dlcStart);
 
   function updateAchievement(id: string, update: Partial<EditableAchievement>) {
     setAchievements((current) =>
@@ -491,6 +505,7 @@ export default function NewGameAchievementsEditor({
         isOnline: false,
         isSecret: false,
         isMissable: false,
+        dlc: "",
         isExophase: false,
       }));
 
@@ -508,6 +523,27 @@ export default function NewGameAchievementsEditor({
     setAchievements(next);
     const ok = await saveAchievements(next);
     if (!ok) setAchievements(achievements);
+  }
+
+  async function saveDlc(next: EditableAchievement[]) {
+    setAchievements(next);
+    const ok = await saveAchievements(next);
+    if (!ok) setAchievements(achievements);
+    return ok;
+  }
+
+  async function applyDlc() {
+    if (!dlcStart || !dlcName.trim()) return;
+    if (await saveDlc(assignDlcFrom(achievements, dlcStart, dlcName))) {
+      setDlcName("");
+      setDlcFirstId("");
+      setDlcOpen(false);
+    }
+  }
+
+  async function clearDlc() {
+    if (!window.confirm("Juntar tudo de novo? A separação entre jogo base e DLC sai do site; as conquistas continuam iguais.")) return;
+    await saveDlc(achievements.map((item) => ({ ...item, dlc: "" })));
   }
 
   async function toggleVersion() {
@@ -604,6 +640,7 @@ export default function NewGameAchievementsEditor({
         isOnline: false,
         isSecret: false,
         isMissable: false,
+        dlc: "",
         isExophase: false,
       };
       const next = [created, ...achievements];
@@ -724,6 +761,7 @@ export default function NewGameAchievementsEditor({
         isOnline: onlineFinding({ title: item.name, description: item.description })?.level === "certain",
         isSecret: item.hidden,
         isMissable: false,
+        dlc: "",
         isExophase: true,
       }), rejected);
   }
@@ -1130,6 +1168,51 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
           <span className={isPirate ? "text-sm font-black text-amber-100" : "text-sm font-black text-white/60"}>Jogo pirata</span>
           <span className={isPirate ? "relative h-7 w-12 rounded-full bg-amber-500/20" : "relative h-7 w-12 rounded-full bg-black/30"}><span className={isPirate ? "absolute left-6 top-1 h-5 w-5 rounded-full bg-amber-400" : "absolute left-1 top-1 h-5 w-5 rounded-full bg-white/30"} /></span>
         </button>
+      </div>
+
+      <div className="mt-3 rounded-2xl border border-white/10 bg-black/20 p-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <p className="text-[8px] font-black uppercase tracking-[0.16em] text-white/30">Jogo base e DLC</p>
+            <p className="mt-1 text-sm font-black text-white">
+              {campaigns.length > 0 ? campaigns.map((group) => `${group.label} ${group.done}/${group.total}`).join(" · ") : "Tudo junto"}
+            </p>
+            <p className="mt-1 text-[10px] leading-relaxed text-white/40">
+              {campaigns.length > 0
+                ? "A página do jogo mostra um filtro para cada parte. O total e a Maestria continuam únicos."
+                : "Se o jogo tem DLC, separe aqui para a página do jogo ganhar o filtro."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {campaigns.length > 0 && (
+              <button type="button" disabled={saving} onClick={() => void clearDlc()} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-[11px] font-black text-white/50 disabled:opacity-50">Juntar tudo</button>
+            )}
+            <button type="button" aria-expanded={dlcOpen} onClick={() => setDlcOpen((open) => !open)} className="rounded-xl border border-violet-400/30 bg-violet-500/10 px-3 py-2 text-[11px] font-black text-violet-100">{dlcOpen ? "Fechar" : "Separar DLC"}</button>
+          </div>
+        </div>
+        {dlcOpen && (
+          <div className="mt-4 grid gap-3 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_auto] md:items-end">
+            <label>
+              <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/25">Nome da DLC</span>
+              <input value={dlcName} maxLength={60} onChange={(event) => setDlcName(event.target.value)} placeholder="Ex.: Iceborne" className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm font-bold text-white outline-none focus:border-red-500/40" />
+            </label>
+            <label>
+              <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/25">Primeira conquista da DLC (dali em diante, na ordem da Steam)</span>
+              <select value={dlcStart} onChange={(event) => setDlcFirstId(event.target.value)} className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm font-bold text-white outline-none focus:border-red-500/40">
+                <option value="">Escolha a conquista</option>
+                {dlcOptions.map((item, position) => <option key={item.id} value={item.id}>{position + 1}. {formatAchievementTitle(item.title)}</option>)}
+              </select>
+            </label>
+            <button type="button" disabled={saving || !dlcName.trim() || dlcStartIndex < 0} onClick={() => void applyDlc()} className="rounded-xl border border-emerald-400/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-black text-emerald-200 disabled:opacity-40">{saving ? "Salvando..." : "Separar e salvar"}</button>
+            <p className="text-[10px] text-white/40 md:col-span-3">
+              {dlcOptions.length === 0
+                ? "Este jogo não tem conquistas da Steam: abra cada conquista, preencha o campo DLC e salve."
+                : dlcStartIndex >= 0 && dlcName.trim()
+                  ? `${dlcStartIndex} ficam como estão e ${dlcOptions.length - dlcStartIndex} vão para ${dlcName.trim()}.`
+                  : "Escreva o nome da DLC. Se alguma conquista citar esse nome, eu já escolho por onde ela começa."}
+            </p>
+          </div>
+        )}
       </div>
 
       {isPirate && maybeOnlineCount > 0 && (
@@ -1620,6 +1703,7 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                         {achievement.isExophase ? " • Steam" : ""}
                         {achievement.isHidden ? " • Oculta" : ""}
                         {achievement.isOnline ? " • Online" : ""}
+                        {achievement.dlc ? ` • ${achievement.dlc}` : ""}
                         {achievement.isSecret ? " • Secreta" : ""}
                         {achievement.isMissable ? " • Perdível" : ""}
                         {isJourneyAchievement ? " • Jornada de Estreia" : ""}
@@ -1692,6 +1776,7 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                               )}
                             </>
                           )}
+                          {achievement.dlc && <span className="rounded-full border border-violet-400/30 bg-violet-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-violet-200">{achievement.dlc}</span>}
                           {achievement.isHidden && <span className="rounded-full border border-yellow-400/30 bg-yellow-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-yellow-200">Oculta</span>}
                           {achievement.isOnline && <span className="rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200">Online</span>}
                           {maybeOnline.has(achievement.id) && <span title={`Motivo: ${maybeOnline.get(achievement.id)?.reason}. Confirme no botão Online.`} className="rounded-full border border-dashed border-sky-400/30 px-2 py-1 text-[8px] font-black uppercase tracking-[0.12em] text-sky-200/70">Parece online?</span>}
@@ -1745,7 +1830,11 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                         <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/25">Descrição</span>
                         <input value={achievement.description} onChange={(event) => updateAchievement(achievement.id, { description: event.target.value })} onBlur={(event) => updateAchievement(achievement.id, { description: formatAchievementDescription(event.currentTarget.value) })} className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm font-bold text-white outline-none focus:border-red-500/40" />
                       </label>
-                      <label className="md:col-span-2 xl:col-span-4">
+                      <label className="xl:col-span-1">
+                        <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/25">DLC (vazio = jogo base)</span>
+                        <input value={achievement.dlc} maxLength={60} onChange={(event) => updateAchievement(achievement.id, { dlc: event.target.value })} placeholder="Jogo base" className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm font-bold text-white outline-none placeholder:text-white/25 focus:border-red-500/40" />
+                      </label>
+                      <label className="md:col-span-1 xl:col-span-3">
                         <span className="text-[9px] font-black uppercase tracking-[0.16em] text-white/25">Imagem da conquista</span>
                         <input value={achievement.image} onChange={(event) => updateAchievement(achievement.id, { image: event.target.value })} className="mt-2 w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2.5 text-sm font-bold text-white outline-none focus:border-red-500/40" />
                       </label>
