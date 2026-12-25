@@ -406,6 +406,18 @@ export default function NewGameAchievementsEditor({
     );
   }
 
+  // Online, Secreta, Perdível e Visível já salvam ao clicar, como o Status.
+  async function toggleFlag(id: string, flag: "isHidden" | "isOnline" | "isSecret" | "isMissable") {
+    const previous = achievements;
+    const next = achievements.map((item) => (item.id === id ? { ...item, [flag]: !item[flag] } : item));
+    setAchievements(next);
+    const ok = await saveAchievements(next);
+    if (!ok) {
+      setAchievements(previous);
+      window.alert("A marca não foi salva. Tente de novo.");
+    }
+  }
+
   function toggleJourneySelection(id: string) {
     if (!journeySelectionEnabled || !onJourneyIdsChange) return;
 
@@ -1799,10 +1811,10 @@ Só funciona com todas as conquistas concluídas e salvas.`)) return;
                           </label>
                         )}
                         <button type="button" onClick={() => setOpen(false)} className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs font-black text-white/50">− Minimizar</button>
-                        <button type="button" onClick={() => updateAchievement(achievement.id, { isHidden: !achievement.isHidden })} className="rounded-xl border border-cyan-400/25 bg-cyan-500/[0.06] px-3 py-2 text-xs font-black text-cyan-200">{achievement.isHidden ? "🙈 Oculta" : "👁️ Visível"}</button>
-                        <button type="button" title="Exige jogo online. Na versão não oficial, fica fora do total e da Maestria." onClick={() => updateAchievement(achievement.id, { isOnline: !achievement.isOnline })} className="rounded-xl border border-sky-400/25 bg-sky-500/[0.06] px-3 py-2 text-xs font-black text-sky-200">{achievement.isOnline ? "✓ Online" : "Online"}</button>
-                        <button type="button" title="Secreta: no modo sem spoiler, o nome não aparece no alerta." onClick={() => updateAchievement(achievement.id, { isSecret: !achievement.isSecret })} className="rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.06] px-3 py-2 text-xs font-black text-fuchsia-200">{achievement.isSecret ? "✓ Secreta" : "Secreta"}</button>
-                        <button type="button" title="Perdível: some se você avançar sem fazê-la. Aparece no aviso “faça antes de avançar”." onClick={() => updateAchievement(achievement.id, { isMissable: !achievement.isMissable })} className="rounded-xl border border-amber-400/25 bg-amber-500/[0.06] px-3 py-2 text-xs font-black text-amber-200">{achievement.isMissable ? "✓ Perdível" : "Perdível"}</button>
+                        <button type="button" disabled={saving} onClick={() => void toggleFlag(achievement.id, "isHidden")} className="disabled:opacity-50 rounded-xl border border-cyan-400/25 bg-cyan-500/[0.06] px-3 py-2 text-xs font-black text-cyan-200">{achievement.isHidden ? "🙈 Oculta" : "👁️ Visível"}</button>
+                        <button type="button" title="Exige jogo online. Na versão não oficial, fica fora do total e da Maestria." disabled={saving} onClick={() => void toggleFlag(achievement.id, "isOnline")} className="disabled:opacity-50 rounded-xl border border-sky-400/25 bg-sky-500/[0.06] px-3 py-2 text-xs font-black text-sky-200">{achievement.isOnline ? "✓ Online" : "Online"}</button>
+                        <button type="button" title="Secreta: no modo sem spoiler, o nome não aparece no alerta." disabled={saving} onClick={() => void toggleFlag(achievement.id, "isSecret")} className="disabled:opacity-50 rounded-xl border border-fuchsia-400/25 bg-fuchsia-500/[0.06] px-3 py-2 text-xs font-black text-fuchsia-200">{achievement.isSecret ? "✓ Secreta" : "Secreta"}</button>
+                        <button type="button" title="Perdível: some se você avançar sem fazê-la. Aparece no aviso “faça antes de avançar”." disabled={saving} onClick={() => void toggleFlag(achievement.id, "isMissable")} className="disabled:opacity-50 rounded-xl border border-amber-400/25 bg-amber-500/[0.06] px-3 py-2 text-xs font-black text-amber-200">{achievement.isMissable ? "✓ Perdível" : "Perdível"}</button>
                         <button type="button" onClick={() => void removeAchievement(achievement.id)} className="rounded-xl border border-red-500/25 bg-red-500/[0.06] px-3 py-2 text-xs font-black text-red-200">Remover</button>
                       </div>
                     </div>

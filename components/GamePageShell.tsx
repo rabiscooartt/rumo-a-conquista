@@ -383,12 +383,12 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
 
   const objectiveKey = normalizeGameKey(objective);
   const nextAchievement =
-    achievements.find(
+    countedAchievements.find(
       (achievement) =>
         objectiveKey &&
         normalizeGameKey(achievement.title) === objectiveKey
     ) ??
-    achievements.find(
+    countedAchievements.find(
       (achievement) =>
         !["completed", "concluido", "concluida"].includes(
           normalizeText(achievement.status)
@@ -728,14 +728,14 @@ export default function GamePageShell({ slug, game, initialJourneyRows }: Props)
                               ? masteryConfigured
                                 ? 1
                                 : 0
-                              : achievements.filter(
+                              : countedAchievements.filter(
                                   (achievement) => getTrophyRank(achievement) === rank
                                 ).length;
                             const completed = isMastery
                               ? masteryUnlocked
                                 ? 1
                                 : 0
-                              : achievements.filter(
+                              : countedAchievements.filter(
                                   (achievement) =>
                                     getTrophyRank(achievement) === rank &&
                                     (

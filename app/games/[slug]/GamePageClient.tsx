@@ -5,10 +5,9 @@ import Link from "next/link";
 import {
   formatGameGenreLabel,
   formatGameGenreList,
-  type FlexibleAchievementInput,
   type SiteGame,
 } from "@/lib/useSiteGames";
-import { type AchievementInput } from "@/components/GameAchievementsPanel";
+import { toPageAchievement } from "@/lib/achievements/pageAchievement";
 import { type ReviewInput } from "@/components/GameReviewPanel";
 import GamePageShell from "@/components/GamePageShell";
 
@@ -39,28 +38,6 @@ function readNumber(value: unknown, fallback = 0) {
   return Number.isFinite(number) ? number : fallback;
 }
 
-function readBoolean(value: unknown, fallback = false) {
-  if (typeof value === "boolean") return value;
-
-  if (typeof value === "string") {
-    const normalizedValue = value
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .trim();
-
-    if (["true", "1", "sim", "yes", "oculta", "oculto", "hidden", "secret", "secreta", "secreto"].includes(normalizedValue)) {
-      return true;
-    }
-
-    if (["false", "0", "nao", "não", "no", "visivel", "visível", "visible"].includes(normalizedValue)) {
-      return false;
-    }
-  }
-
-  return fallback;
-}
-
 function readStringList(value: unknown) {
   if (Array.isArray(value)) {
     return value.map((item) => readText(item, "").trim()).filter(Boolean);
@@ -81,53 +58,6 @@ function normalizeStatus(status?: string) {
   if (value === "completed" || value === "finalizado" || value === "concluido" || value === "concluida") return "completed";
   if (value === "planned" || value === "backlog" || value === "futuro" || value === "planejado") return "planned";
   return "progress";
-}
-
-function normalizeRank(value?: string) {
-  const rank = readText(value, "Bronze");
-  if (rank === "Diamante") return "Extrema";
-  if (rank === "Ouro") return "Difícil";
-  if (rank === "Prata") return "Média";
-  return rank;
-}
-
-function getTrophyFromRank(value?: string) {
-  const rank = readText(value, "Bronze");
-  if (rank === "Diamante" || rank === "Extrema") return "💎";
-  if (rank === "Ouro" || rank === "Difícil") return "🥇";
-  if (rank === "Prata" || rank === "Média") return "🥈";
-  return "🥉";
-}
-
-function normalizeAchievement(achievement: FlexibleAchievementInput, index: number): AchievementInput {
-  const achievementRecord = achievement as FlexibleAchievementInput & {
-    isHidden?: boolean;
-    hidden?: boolean;
-    isSecret?: boolean;
-    secret?: boolean;
-  };
-
-  const title = readText(achievement.title, `Conquista ${index + 1}`);
-  const difficulty = readText(achievement.difficulty, "") || readText(achievement.rank, "Bronze");
-  const trophy = readText(achievement.trophy, "") || readText(achievement.icon, "") || getTrophyFromRank(difficulty);
-
-  return {
-    id: readText(achievement.id, `${title}-${index}`),
-    title,
-    description: readText(achievement.description, "Descrição da conquista ainda não definida."),
-    trophy,
-    difficulty: normalizeRank(difficulty),
-    status: readText(achievement.status, "locked"),
-    earnedDate: readText(achievement.earnedDate, ""),
-    icon: trophy,
-    image: readText(achievement.image, ""),
-    isCustom: Boolean(achievement.isCustom ?? true),
-    isHidden:
-      readBoolean(achievementRecord.isHidden, false) ||
-      readBoolean(achievementRecord.hidden, false) ||
-      readBoolean(achievementRecord.isSecret, false) ||
-      readBoolean(achievementRecord.secret, false),
-  } as AchievementInput;
 }
 
 function normalizeReviewList(value: unknown): string[] {
@@ -251,7 +181,7 @@ export default function GamePageClient({
     if (!game) return null;
 
     const achievementsList = Array.isArray(game.achievementsList)
-      ? game.achievementsList.map((achievement, index) => normalizeAchievement(achievement, index))
+      ? game.achievementsList.map((achievement, index) => toPageAchievement(achievement, index))
       : [];
 
     const progress = readNumber(game.progress, 0);
