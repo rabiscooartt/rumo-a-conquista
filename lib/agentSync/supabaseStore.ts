@@ -8,9 +8,7 @@ import type { MasteryStore } from "@/lib/agentSync/mastery";
 import { loadJourneyFinishInputs } from "@/lib/journey/finishInputs";
 import type { PlayDayStore } from "@/lib/agentSync/playDay";
 import { normalizeAchievementVersion } from "@/lib/achievements/version";
-import { journeyAchievementIds, liveEpisodeFor } from "@/lib/achievements/progressEpisodes";
-import { gameLives } from "@/lib/achievements/liveEpisodes";
-import { loadChannelUploads } from "@/lib/youtubeUploads";
+import { fillLiveEpisodes } from "@/lib/achievements/fillLiveEpisodes";
 
 const OWNER_KEY = "default";
 const COLUMNS = "id, legacy_id, title, game_slug";
@@ -86,25 +84,8 @@ export function supabaseAchievementSyncStore(): AchievementSyncStore {
     },
     async recordLiveEpisode(achievement, earnedAt) {
       if (!earnedAt) return null;
-      const { data, error } = await client.from("games").select("title, review").eq("slug", achievement.game_slug).maybeSingle();
-      if (error) throw error;
-      const game = data as { title?: string; review?: unknown } | null;
-      if (!game) return null;
-      // Conquista da Jornada: o EP sai do "Zerei o jogo", com a data do lote. Não mistura.
-      const journeyIds = journeyAchievementIds(game.review);
-      if (journeyIds.has(String(achievement.legacy_id || "").trim()) || journeyIds.has(String(achievement.id))) return null;
-      const live = liveEpisodeFor(gameLives(await loadChannelUploads(), String(game.title ?? "")), earnedAt);
-      if (!live) return null;
-      // Só preenche quando ainda não há EP (nunca troca o que foi anotado no Admin).
-      const { data: saved, error: updateError } = await client
-        .from("achievement_progress")
-        .update({ episode: live.episode, live_url: live.liveUrl })
-        .eq("owner_key", OWNER_KEY)
-        .eq("achievement_id", achievement.id)
-        .is("episode", null)
-        .select("achievement_id");
-      if (updateError) throw updateError;
-      return saved?.length ? live : null;
+      // Conquista da Jornada fica de fora: o EP dela sai do "Zerei o jogo", com a data do lote.
+      return (await fillLiveEpisodes(client, achievement.game_slug)).get(String(achievement.id)) ?? null;
     },
   };
 }

@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { gameLives, liveEpisodeNumber, liveForDate, liveIsFromGame } from "../../lib/achievements/liveEpisodes.ts";
+import { liveEpisodeFor } from "../../lib/achievements/progressEpisodes.ts";
+import { gameEpisodeNumber, gameLives, liveEpisodeNumber, liveForDate, liveIsFromGame } from "../../lib/achievements/liveEpisodes.ts";
 import { planJourneyFinish } from "../../lib/journey/finish.ts";
 
 const GAME = "Monster Hunter: World - Iceborne";
@@ -24,6 +25,20 @@ test("a live é do jogo pelo nome antes do número", () => {
   assert.equal(liveIsFromGame(videos[0].title, GAME), true);
   assert.equal(liveIsFromGame(videos[4].title, GAME), false);
   assert.equal(liveIsFromGame("🏆 MONSTER HUNTER RISE - DIA 2", GAME), false);
+});
+
+test("chamada antes do nome do jogo e número só com #", () => {
+  const recent = [
+    { id: "n38", title: "JÁ CAIU DED BOCA NO PERU ? | MONSTER HUNTER ICEBORNE #38 |", publishedAt: "2026-12-26T13:15:47Z", startedAt: "2026-12-25T21:20:08Z", endedAt: "2026-12-26T00:31:34Z" },
+    { id: "n37", title: "VOLTEI, NÃO CONTA PRA NINGUÉM | MONSTER HUNTER ICEBORNE #37 |", publishedAt: "2026-12-25T06:13:17Z", startedAt: "2026-12-24T19:00:31Z", endedAt: "2026-12-24T23:34:35Z" },
+  ];
+  const lives = gameLives(recent, GAME);
+  assert.deepEqual(lives.map((live) => [live.number, live.date]), [[37, "2026-12-24"], [38, "2026-12-25"]], "vale quando a live começou");
+  assert.equal(liveEpisodeFor(lives, "2026-12-25")?.episode, "EP 38");
+  assert.equal(liveEpisodeFor([lives[0]], "2026-12-25"), null, "a live do dia ainda não apareceu: espera");
+  assert.equal(gameEpisodeNumber("VAMO | MOUSE: P.I. FOR HIRE  #EP15", "Mouse - P.I For Hire"), 15);
+  assert.equal(gameEpisodeNumber("MEU TOP #1 | HOLLOW KNIGHT #4", GAME), null);
+  assert.equal(gameEpisodeNumber("MEU TOP #1 | MONSTER HUNTER ICEBORNE #40", GAME), 40);
 });
 
 test("lives do jogo em ordem, EP repetido conta uma vez, data no fuso do site", () => {

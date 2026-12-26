@@ -22,10 +22,37 @@ function apiUrl(resource: string, params: Record<string, string>) {
   return url;
 }
 
-async function read<T>(url: URL): Promise<T> {
-  const response = await fetch(url.toString(), { next: { revalidate: CACHE_SECONDS } });
+async function read<T>(url: URL, fresh = false): Promise<T> {
+  const response = await fetch(url.toString(), fresh ? { cache: "no-store" } : { next: { revalidate: CACHE_SECONDS } });
   if (!response.ok) throw new Error(`YouTube respondeu ${response.status}`);
   return (await response.json()) as T;
+}
+
+type VideosResponse = { items?: Array<{ id?: string; liveStreamingDetails?: { actualStartTime?: string; actualEndTime?: string } }> };
+
+/** Uma página de uploads com o horário real das lives (a data de publicação pode ser do dia seguinte). */
+async function uploadsPage(uploads: string, key: string, pageToken: string, fresh: boolean) {
+  const data = await read<PlaylistItemsResponse>(
+    apiUrl("playlistItems", { part: "snippet", playlistId: uploads, maxResults: "50", key, ...(pageToken ? { pageToken } : {}) }),
+    fresh
+  );
+  const videos: ChannelVideo[] = [];
+  for (const item of data.items ?? []) {
+    const id = item.snippet?.resourceId?.videoId;
+    if (id) videos.push({ id, title: item.snippet?.title ?? "", publishedAt: item.snippet?.publishedAt ?? "" });
+  }
+  if (videos.length) {
+    const details = await read<VideosResponse>(
+      apiUrl("videos", { part: "liveStreamingDetails", id: videos.map((video) => video.id).join(","), maxResults: "50", key }),
+      fresh
+    );
+    const times = new Map((details.items ?? []).map((item) => [item.id, item.liveStreamingDetails]));
+    for (const video of videos) {
+      video.startedAt = times.get(video.id)?.actualStartTime;
+      video.endedAt = times.get(video.id)?.actualEndTime;
+    }
+  }
+  return { videos, nextPageToken: data.nextPageToken ?? "" };
 }
 
 /** Vídeos do canal, do mais novo para o mais antigo. Lança erro se o YouTube não responder. */
@@ -36,20 +63,16 @@ export async function loadChannelUploads(): Promise<ChannelVideo[]> {
   const uploads = channel.items?.[0]?.contentDetails?.relatedPlaylists?.uploads;
   if (!uploads) throw new Error("Playlist de uploads do canal não encontrada");
 
-  const videos: ChannelVideo[] = [];
+  // As mais recentes vêm sempre na hora: a cópia guardada pode não ter a live de ontem.
+  const byId = new Map((await uploadsPage(uploads, key, "", true)).videos.map((video) => [video.id, video]));
   let pageToken = "";
   for (let page = 0; page < MAX_PAGES; page += 1) {
-    const data = await read<PlaylistItemsResponse>(
-      apiUrl("playlistItems", { part: "snippet", playlistId: uploads, maxResults: "50", key, ...(pageToken ? { pageToken } : {}) })
-    );
-    for (const item of data.items ?? []) {
-      const id = item.snippet?.resourceId?.videoId;
-      if (id) videos.push({ id, title: item.snippet?.title ?? "", publishedAt: item.snippet?.publishedAt ?? "" });
-    }
-    if (!data.nextPageToken) break;
-    pageToken = data.nextPageToken;
+    const { videos, nextPageToken } = await uploadsPage(uploads, key, pageToken, false);
+    for (const video of videos) if (!byId.has(video.id)) byId.set(video.id, video);
+    if (!nextPageToken) break;
+    pageToken = nextPageToken;
   }
-  return videos;
+  return [...byId.values()];
 }
 
 type PlaylistsResponse = { nextPageToken?: string; items?: Array<{ id?: string; snippet?: { title?: string } }> };
