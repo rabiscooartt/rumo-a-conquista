@@ -1,5 +1,6 @@
 import { isBlankAchievement } from "@/lib/blankAchievement";
 import { revalidateTag } from "next/cache";
+import { scheduleLiveEpisodes } from "@/lib/achievements/scheduleLiveEpisodes";
 import { rejectUnlessAdmin, requireAdminActor } from "@/lib/admin-guard";
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
@@ -1676,6 +1677,8 @@ export async function POST(request: NextRequest) {
       },
     });
     revalidateTag(HOME_CATALOG_CACHE_TAG, { expire: 0 });
+    // Conquista com data e sem EP: liga à live do dia.
+    if (Array.isArray(body.achievementsList)) scheduleLiveEpisodes(slug);
 
     const enrichedGame = await fetchEnrichedGame(
       client,
@@ -1770,6 +1773,8 @@ export async function PUT(request: NextRequest) {
       },
     });
     revalidateTag(HOME_CATALOG_CACHE_TAG, { expire: 0 });
+    // Conquista com data e sem EP: liga à live do dia.
+    if (Array.isArray(body.achievementsList)) scheduleLiveEpisodes(slug);
 
     const enrichedGame = await fetchEnrichedGame(
       client,
