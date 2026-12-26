@@ -1,7 +1,7 @@
 import { isBlankAchievement } from "@/lib/blankAchievement";
 import { dlcToSave } from "@/lib/achievements/campaign";
-import { after, NextRequest, NextResponse } from "next/server";
-import { fillLiveEpisodes } from "@/lib/achievements/fillLiveEpisodes";
+import { NextRequest, NextResponse } from "next/server";
+import { scheduleLiveEpisodes } from "@/lib/achievements/scheduleLiveEpisodes";
 import { requireAdminActor } from "@/lib/admin-guard";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { invalidatePublicGameData } from "@/lib/publicDataCache";
@@ -240,14 +240,8 @@ export async function PUT(request: NextRequest) {
     });
 
     invalidatePublicGameData();
-    // Conquista com data e sem EP: liga à live do dia, sem atrasar nem derrubar o salvamento.
-    after(async () => {
-      try {
-        if ((await fillLiveEpisodes(client, gameSlug)).size) invalidatePublicGameData();
-      } catch (error) {
-        console.warn("[Conquistas] EP das lives não completado:", error instanceof Error ? error.message : error);
-      }
-    });
+    // Conquista com data e sem EP: liga à live do dia.
+    scheduleLiveEpisodes(gameSlug);
 
     return NextResponse.json({
       ok: true,
