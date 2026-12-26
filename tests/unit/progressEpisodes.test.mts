@@ -7,6 +7,8 @@ import {
   journeyAchievementIds,
   liveEpisodeFor,
   mergeProgressEpisodes,
+  pendingLiveEpisodes,
+  withoutEpisode,
   progressEpisodeFields,
 } from "../../lib/achievements/progressEpisodes.ts";
 import { handleAgentAchievementUnlock } from "../../lib/agentSync/achievementUnlock.ts";
@@ -47,6 +49,24 @@ test("EP pela live do dia ou da véspera; sem live, nada", () => {
   assert.deepEqual(liveEpisodeFor(lives, "2026-12-11"), { episode: "EP 20", liveUrl: "https://youtu.be/a" });
   assert.equal(liveEpisodeFor(lives, "2026-12-15"), null);
   assert.equal(liveEpisodeFor(lives, null), null);
+});
+
+test("EP pendente: só feitas, com data, sem EP e fora da Jornada", () => {
+  const item = { legacyId: "", title: "", completed: true, earnedAt: "2026-12-12", episode: null };
+  const waiting = withoutEpisode(
+    [
+      { ...item, id: "ok" },
+      { ...item, id: "tem", episode: "EP 5" },
+      { ...item, id: "falta", completed: false },
+      { ...item, id: "semdata", earnedAt: null },
+      { ...item, id: "u1", legacyId: "jornada" },
+      { ...item, id: "u2", legacyId: "anotada" },
+      { ...item, id: "semlive", earnedAt: "2026-12-20" },
+    ],
+    { __firstJourney: { achievementIds: ["jornada"], achievementMeta: { anotada: { episode: "EP 9" } } } }
+  );
+  assert.deepEqual(waiting.map((entry) => entry.id), ["ok", "semlive"]);
+  assert.deepEqual(pendingLiveEpisodes(waiting, lives), [{ id: "ok", earnedAt: "2026-12-12", live: { episode: "EP 21", liveUrl: "https://youtu.be/b" } }]);
 });
 
 test("ids da Jornada lidos do review", () => {

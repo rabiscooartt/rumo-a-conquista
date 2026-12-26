@@ -2,14 +2,19 @@
 //
 // Os títulos das lives trazem o jogo e o número do episódio, ex.:
 //   "🏆 MONSTER HUNTER ICEBORNE - DIA 36 | APRENDENDO NOVA ARMA"
+//   "VOLTEI, NÃO CONTA PRA NINGUÉM | MONSTER HUNTER ICEBORNE #37"
 // O EP de uma conquista é o da live do dia em que ela foi feita; o próximo EP é o maior publicado + 1.
 // Puro: quem chama busca os vídeos do canal.
 
-export type ChannelVideo = { id: string; title: string; publishedAt: string };
-export type GameLive = { date: string; number: number; url: string; title: string; publishedAt: string };
+/** startedAt/endedAt: horário real da live. O publishedAt pode ser do dia seguinte (vídeo liberado depois). */
+export type ChannelVideo = { id: string; title: string; publishedAt: string; startedAt?: string; endedAt?: string };
+/** endDate: dia em que a live terminou, quando o YouTube informa. */
+export type GameLive = { date: string; endDate?: string; number: number; url: string; title: string; publishedAt: string };
 
 const SITE_TIME_ZONE = "America/Sao_Paulo";
 const MARKER = /(?:^|[^a-z0-9])(?:ep(?:isodio)?|episode|dia|parte|part)\s*\.?\s*#?\s*0*(\d{1,4})(?![0-9])/;
+// "#37" sozinho: só vale depois do nome do jogo e quando não há "EP"/"DIA" no trecho.
+const HASH = /#\s*0*(\d{1,4})(?![0-9])/;
 const STOP = new Set(["the", "of", "and", "de", "do", "da", "dos", "das", "a", "o", "e", "for"]);
 
 function normalize(value: string) {
@@ -35,13 +40,29 @@ export function liveEpisodeNumber(title: string) {
   return Number.isFinite(number) && number > 0 ? number : null;
 }
 
+/** Número do EP no trecho do título que fala do jogo; null quando a live não é dele. */
+export function gameEpisodeNumber(title: string, gameTitle: string) {
+  // O nome do jogo pode vir depois de uma chamada: "CHAMADA | JOGO #37".
+  const parts = title.split("|");
+  for (let index = 0; index < parts.length; index += 1) {
+    const rest = normalize(parts.slice(index).join("|"));
+    for (const marker of [MARKER, HASH]) {
+      const match = rest.match(marker);
+      const number = match ? Number.parseInt(match[1], 10) : 0;
+      if (match && number > 0 && namesGame(rest.slice(0, match.index), gameTitle)) return number;
+    }
+  }
+  return null;
+}
+
 /** A live é deste jogo? Todas as palavras do nome no título (antes do "DIA N") estão no nome do jogo. */
 export function liveIsFromGame(title: string, gameTitle: string) {
-  const normalized = normalize(title);
-  const marker = normalized.match(MARKER);
-  if (!marker || marker.index === undefined) return false;
+  return gameEpisodeNumber(title, gameTitle) !== null;
+}
+
+function namesGame(text: string, gameTitle: string) {
   const gameWords = new Set(tokens(gameTitle));
-  const titleWords = tokens(normalized.slice(0, marker.index));
+  const titleWords = tokens(text);
   if (titleWords.length === 0 || gameWords.size === 0) return false;
   const known = titleWords.filter((word) => gameWords.has(word)).length;
   return known === titleWords.length && known >= Math.min(2, gameWords.size);
@@ -51,11 +72,11 @@ export function liveIsFromGame(title: string, gameTitle: string) {
 export function gameLives(videos: ChannelVideo[], gameTitle: string): GameLive[] {
   const byNumber = new Map<number, GameLive>();
   for (const video of videos) {
-    if (!liveIsFromGame(video.title, gameTitle)) continue;
-    const number = liveEpisodeNumber(video.title);
-    const date = siteDate(video.publishedAt);
+    const number = gameEpisodeNumber(video.title, gameTitle);
+    const date = siteDate(video.startedAt || video.publishedAt);
+    const endDate = video.endedAt ? siteDate(video.endedAt) : null;
     if (!number || !date) continue;
-    const live = { date, number, url: `https://www.youtube.com/watch?v=${video.id}`, title: video.title, publishedAt: video.publishedAt };
+    const live: GameLive = { date, ...(endDate ? { endDate } : {}), number, url: `https://www.youtube.com/watch?v=${video.id}`, title: video.title, publishedAt: video.publishedAt };
     const current = byNumber.get(number);
     // Live reenviada com o mesmo EP: vale a primeira.
     if (!current || live.publishedAt < current.publishedAt) byNumber.set(number, live);

@@ -60,6 +60,30 @@ export function mergeProgressEpisodes<A extends { episode?: string; liveUrl?: st
 
 /** EP e link pela live do dia (a mesma regra do "Zerei o jogo"); null quando não houve live. */
 export function liveEpisodeFor(lives: GameLive[], earnedAt: string | null) {
-  const live = liveForDate(lives, earnedAt);
+  const found = liveForDate(lives, earnedAt);
+  // A live da véspera só serve se passou da meia-noite. Se terminou antes, a do dia ainda não
+  // apareceu no canal: melhor esperar por ela do que gravar o EP errado.
+  const live = found?.endDate && earnedAt && found.endDate < earnedAt.slice(0, 10) ? null : found;
   return live ? { episode: `EP ${live.number}`, liveUrl: live.url } : null;
+}
+
+export type EpisodeCandidate = { id: string; legacyId: string; title: string; completed: boolean; earnedAt: string | null; episode: string | null };
+
+/** Feitas, com data e sem EP nenhum (nem o anotado à mão), fora da Jornada de Estreia. */
+export function withoutEpisode(items: EpisodeCandidate[], review: unknown) {
+  const journeyIds = journeyAchievementIds(review);
+  const journey = (review as { __firstJourney?: { achievementMeta?: Record<string, EpisodeMeta | undefined> } } | null)?.__firstJourney;
+  const meta = journey?.achievementMeta ?? {};
+  return items.filter((item) => {
+    const keys = [item.legacyId.trim(), item.id].filter(Boolean);
+    return item.completed && Boolean(item.earnedAt) && !text(item.episode) && !keys.some((key) => journeyIds.has(key) || text(meta[key]?.episode));
+  });
+}
+
+/** O EP a gravar em cada uma; quem não tem live no dia fica de fora. */
+export function pendingLiveEpisodes(items: EpisodeCandidate[], lives: GameLive[]) {
+  return items.flatMap((item) => {
+    const live = liveEpisodeFor(lives, item.earnedAt);
+    return live && item.earnedAt ? [{ id: item.id, earnedAt: item.earnedAt, live }] : [];
+  });
 }

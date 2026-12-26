@@ -1,6 +1,7 @@
 import { isBlankAchievement } from "@/lib/blankAchievement";
 import { dlcToSave } from "@/lib/achievements/campaign";
 import { NextRequest, NextResponse } from "next/server";
+import { scheduleLiveEpisodes } from "@/lib/achievements/scheduleLiveEpisodes";
 import { requireAdminActor } from "@/lib/admin-guard";
 import { createAdminSupabaseClient } from "@/lib/supabase-admin";
 import { invalidatePublicGameData } from "@/lib/publicDataCache";
@@ -239,6 +240,8 @@ export async function PUT(request: NextRequest) {
     });
 
     invalidatePublicGameData();
+    // Conquista com data e sem EP: liga à live do dia.
+    scheduleLiveEpisodes(gameSlug);
 
     return NextResponse.json({
       ok: true,
