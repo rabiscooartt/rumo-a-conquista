@@ -27,6 +27,8 @@ export type GamesService = {
   titleForSlug(slug: string): string | null;
   /** Estado atual da identificação (mesmo conteúdo de GET /modules/games/status). */
   status(): GamesStatus;
+  /** Jogos instalados pela Steam (manifestos locais), para a aba Captura automática. Vazio sem Steam. */
+  steamInstalled?(): { appId: number; name: string; installPath: string | null }[];
 };
 
 export type GamesStatus = {
@@ -173,6 +175,7 @@ export function gamesModule(options: GamesModuleOptions = {}): AgentModule {
           repo!.setMapping({ detectionKey: key, slug: game.slug, title: game.title, origin: "manual" });
           return key;
         },
+        steamInstalled: () => steamLibrary?.installedApps().map(({ appId, name, installPath }) => ({ appId, name, installPath })) ?? [],
         slugForKey: (key) => {
           const active = sessions?.current();
           if (active?.detectionKey === key && active.slug) return active.slug;

@@ -296,11 +296,10 @@ function refreshTray() {
   tray.setToolTip(`${APP_NAME}\n${STATE_LABEL[supervisor?.state ?? "stopped"]}${lastGame ? `\nJogo: ${lastGame}` : ""}`);
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: "Abrir", click: () => showMain() },
-      { label: "Revisar momentos", click: () => showMain("/modules/moments/") },
-      { label: "Preparar sessão", click: () => showMain("/modules/session/") },
-      { label: "Jornada de Estreia", click: () => showMain("/modules/journey/") },
-      { label: "Meus jogos", click: () => showMain("/modules/library/") },
+      // Só as abas "Marcar conquistas", "Captura automática" e "Planejar Maestria". As outras telas ficam guardadas (código e dados), sem link no app.
+      { label: "Marcar conquistas", click: () => showMain("/modules/marks/") },
+      { label: "Captura automática", click: () => showMain("/modules/capture/") },
+      { label: "Planejar Maestria", click: () => showMain("/modules/planning/") },
       { label: `Marcar momento${settings.hotkey ? `  (${settings.hotkey.replace(/\+/g, " + ")})` : ""}`, click: () => void markMoment("bandeja") },
       { label: "Trocar atalho de captura…", click: () => showSettings() },
       { type: "separator" },
@@ -330,7 +329,8 @@ const WAITING_PAGE = (message) =>
     `<!doctype html><meta charset="utf-8"><style>body{margin:0;height:100vh;display:grid;place-items:center;background:#0b0c10;color:#f4f5f7;font:15px Segoe UI,sans-serif}p{opacity:.7}</style><div><h2>${APP_NAME}</h2><p>${message}</p></div>`,
   )}`;
 
-let mainPath = "/modules/dock/";
+// O app abre em "Marcar conquistas" (foco do programa desde 15/12). O painel segue servido ao dock do OBS.
+let mainPath = "/modules/marks/";
 function loadMain() {
   if (mainShowsSettings) return;
   const base = supervisor.baseUrl();

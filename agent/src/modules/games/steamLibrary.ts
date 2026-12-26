@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 export type SteamAppInfo = { appId: number; name: string; installdir: string | null };
@@ -38,6 +38,33 @@ export class SteamLibrary {
     if (existsSync(vdf)) for (const path of vdfValues(readFileSync(vdf, "utf8"), "path")) add(path);
     this.libraries = [...paths.values()];
     return this.libraries;
+  }
+
+  /** Todos os jogos instalados (um manifesto por jogo), com a pasta de instalação. Só leitura. */
+  installedApps(): (SteamAppInfo & { installPath: string | null })[] {
+    const apps = new Map<number, SteamAppInfo & { installPath: string | null }>();
+    for (const library of this.libraryPaths()) {
+      const dir = join(library, "steamapps");
+      let files: string[] = [];
+      try {
+        files = readdirSync(dir).filter((f) => /^appmanifest_\d+\.acf$/i.test(f));
+      } catch {
+        continue; // biblioteca num disco desconectado
+      }
+      for (const file of files) {
+        try {
+          const text = readFileSync(join(dir, file), "utf8");
+          const appId = Number(vdfValues(text, "appid")[0] ?? file.replace(/\D/g, ""));
+          const name = vdfValues(text, "name")[0];
+          if (!name || !Number.isFinite(appId) || apps.has(appId)) continue;
+          const installdir = vdfValues(text, "installdir")[0] ?? null;
+          apps.set(appId, { appId, name, installdir, installPath: installdir ? join(dir, "common", installdir) : null });
+        } catch {
+          // manifesto ilegível: ignora só ele
+        }
+      }
+    }
+    return [...apps.values()];
   }
 
   appInfo(appId: number): SteamAppInfo | null {
